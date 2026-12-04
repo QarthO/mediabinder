@@ -1,0 +1,8 @@
+# Kiln App settings: https://github.com/kiln-site/kiln/blob/main/docs/kiln-file.md
+#
+# The image serves on port 3100 and checks itself through /api/health. Set in
+# Hearth what belongs to one deployment: a route to port 3100 for its domain,
+# and the variables README's Coolify section lists (MEDIABINDER_URL, DB_*,
+# BETTER_AUTH_SECRET and the Google credentials).
+format: kiln.file/v1
+build: { type: dockerfile, path: Dockerfile }
