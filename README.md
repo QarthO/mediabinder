@@ -17,7 +17,7 @@ MySQL data persists in the `mysql-data` volume. `pnpm dev:docker:down` stops a d
 
 ## Kiln
 
-`kiln.yaml` builds the `Dockerfile`, routes `media.qdev.gg` to port `3100` with `MEDIABINDER_URL` to match, and declares the MySQL 8.4 database. Creating an App from this repository in Kiln makes that database, or connects one already on its Relay, and sets the `DB_*` variables. Set the three secrets from the Coolify setup below in Hearth: `BETTER_AUTH_SECRET`, `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET`. The rest of that section applies too, with `https://media.qdev.gg/api/auth/callback/google` as the redirect URI.
+`kiln.yaml` builds the `Dockerfile`, routes `rien.cloud` to port `3100` with `MEDIABINDER_URL` to match, and declares the MySQL 8.4 database, named `mediabinder` with a `mediabinder` login. Creating an App from this repository in Kiln makes that database, or connects one already on its Relay, and sets the `DB_*` variables. Set the three secrets from the Coolify setup below in Hearth: `BETTER_AUTH_SECRET`, `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET`. The rest of that section applies too, with `https://rien.cloud/api/auth/callback/google` as the redirect URI.
 
 ## Coolify: Dockerfile with separate MySQL
 
