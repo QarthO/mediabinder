@@ -1,8 +1,17 @@
 # Kiln App settings: https://github.com/kiln-site/kiln/blob/main/docs/kiln-file.md
 #
-# The image serves on port 3100 and checks itself through /api/health. Set in
-# Hearth what belongs to one deployment: a route to port 3100 for its domain,
-# and the variables README's Coolify section lists (MEDIABINDER_URL, DB_*,
-# BETTER_AUTH_SECRET and the Google credentials).
+# The image serves on port 3100 and checks itself through /api/health. Kiln
+# makes the MySQL database and fills in the DB_* variables. Set in Hearth what
+# belongs to one deployment: a route to port 3100 for its domain, and
+# MEDIABINDER_URL, BETTER_AUTH_SECRET and the Google credentials.
 format: kiln.file/v1
 build: { type: dockerfile, path: Dockerfile }
+databases:
+  main: { brick: mysql, inputs: { version: "8.4" } }
+connect:
+  main:
+    DB_HOST: "{{ host }}"
+    DB_PORT: "{{ port }}"
+    DB_NAME: "{{ name }}"
+    DB_USER: "{{ username }}"
+    DB_PASS: "{{ password }}"

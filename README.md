@@ -17,7 +17,7 @@ MySQL data persists in the `mysql-data` volume. `pnpm dev:docker:down` stops a d
 
 ## Kiln
 
-`kiln.yaml` builds the `Dockerfile`, so an App created from this repository in Kiln needs no build settings. Give it a MySQL 8 database, a route to port `3100` for its domain, and the same eight runtime variables as the Coolify setup below. The rest of that section applies too.
+`kiln.yaml` builds the `Dockerfile` and declares the MySQL 8.4 database. Creating an App from this repository in Kiln makes that database, or connects one already on its Relay, and sets the `DB_*` variables. Add a route to port `3100` for its domain and the four other runtime variables from the Coolify setup below: `MEDIABINDER_URL`, `BETTER_AUTH_SECRET`, `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET`. The rest of that section applies too.
 
 ## Coolify: Dockerfile with separate MySQL
 
