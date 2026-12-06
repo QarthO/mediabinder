@@ -15,6 +15,10 @@ The first verified Google account becomes the superuser. Further sign-ups are re
 
 MySQL data persists in the `mysql-data` volume. `pnpm dev:docker:down` stops a development stack without deleting its database. For a deployment behind a reverse proxy, set `MEDIABINDER_URL` to the public HTTPS origin and add its exact callback URL in Google Cloud. Keep the app and database on the private Docker network; the default host binding is loopback only.
 
+## Kiln
+
+`kiln.yaml` builds the `Dockerfile` and declares the MySQL 8.4 database. Creating an App from this repository in Kiln makes that database, or connects one already on its Relay, and sets the `DB_*` variables. Add a route to port `3100` for its domain and the four other runtime variables from the Coolify setup below: `MEDIABINDER_URL`, `BETTER_AUTH_SECRET`, `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET`. The rest of that section applies too.
+
 ## Coolify: Dockerfile with separate MySQL
 
 Choose the **Dockerfile** build pack, base directory `/`, Dockerfile `/Dockerfile`, and **Ports Exposes `3100`**. Leave the build target at its default (the final `production` stage), and leave the start command and pre/post-deploy commands empty. Set the application's domain to your public HTTPS URL. If configuring Coolify's health check, use HTTP `GET /api/health` on port `3100`. The image also supplies its own Docker health check. Coolify passes `SOURCE_COMMIT` as a build argument; the Dockerfile uses it so `/api/health` reports the deployed `commit`. Outside Coolify, pass `--build-arg SOURCE_COMMIT=$(git rev-parse HEAD)`.
