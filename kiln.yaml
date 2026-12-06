@@ -1,13 +1,21 @@
 # Kiln App settings: https://github.com/kiln-site/kiln/blob/main/docs/kiln-file.md
 #
 # The image serves on port 3100 and checks itself through /api/health. Kiln
-# makes the MySQL database and fills in the DB_* variables. Set in Hearth what
-# belongs to one deployment: a route to port 3100 for its domain, and
-# MEDIABINDER_URL, BETTER_AUTH_SECRET and the Google credentials.
+# routes rien.cloud to it, makes the MySQL database and fills in the DB_*
+# variables. Set the secrets in Hearth: BETTER_AUTH_SECRET and the Google
+# credentials.
 format: kiln.file/v1
 build: { type: dockerfile, path: Dockerfile }
+environment:
+  MEDIABINDER_URL: https://rien.cloud
+routes:
+  - { hostname: rien.cloud, targetPort: 3100, primary: true }
 databases:
-  main: { brick: mysql, inputs: { version: "8.4" } }
+  main:
+    brick: mysql
+    inputs: { version: "8.4" }
+    databaseName: mediabinder
+    username: mediabinder
 connect:
   main:
     DB_HOST: "{{ host }}"
