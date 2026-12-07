@@ -21,5 +21,10 @@
 @import "./styles/pickers.css";
 @import "./styles/media-extras.css";
 
+/* The server build runs after the client's, and the image has no .gitignore to
+   hide dist/ from Tailwind. Class names found there would change this file's
+   hash, and the server would link a stylesheet the client build never wrote. */
+@source not "../dist";
+
 /* A focus ring shown only under keyboard modality (src/lib/input-modality.ts). */
 @custom-variant focus-kbd (&:focus-visible:where([data-input="keyboard"] *));
