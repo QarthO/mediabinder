@@ -7,6 +7,11 @@
 format: kiln.file/v1
 build: { type: dockerfile, path: Dockerfile }
 environment:
+  DB_HOST: "{{ main.host }}"
+  DB_PORT: "{{ main.port }}"
+  DB_NAME: "{{ main.database }}"
+  DB_USER: "{{ main.username }}"
+  DB_PASS: "{{ main.password }}"
   MEDIABINDER_URL: https://rien.cloud
 routes:
   - { hostname: rien.cloud, targetPort: 3100, primary: true }
@@ -16,10 +21,3 @@ databases:
     inputs: { version: "8.4" }
     databaseName: mediabinder
     username: mediabinder
-connect:
-  main:
-    DB_HOST: "{{ host }}"
-    DB_PORT: "{{ port }}"
-    DB_NAME: "{{ name }}"
-    DB_USER: "{{ username }}"
-    DB_PASS: "{{ password }}"
