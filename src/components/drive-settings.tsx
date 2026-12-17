@@ -1,4 +1,4 @@
-import { memo, useEffect, useRef, useState } from "react"
+import { memo, useMemo, useEffect, useRef, useState } from "react"
 import { useQuery, useQueryClient, useMutation } from "@tanstack/react-query"
 import {
   Link,
@@ -29,14 +29,7 @@ import { AccountAvatar } from "./account-avatar"
 import { BrowserAccounts } from "./account-menu"
 import { NotificationPreferences } from "./notifications"
 import "./drive-settings.css"
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogHeader,
-  DialogTitle,
-  DialogTrigger,
-} from "./ui/dialog"
+import { AccessDialog, FolderMembers, useFolderAccess } from "./folder-access"
 import { ConfirmDialog } from "./ui/confirm-dialog"
 import { Input } from "./ui/input"
 import { DriveSyncButton, useDriveSyncBusy, useStartSync } from "./drive-sync"
@@ -51,7 +44,8 @@ const sections = [
 export function DriveSettings({
   workspace,
   user,
-}: Pick<Library, "workspace" | "user">) {
+  media,
+}: Pick<Library, "workspace" | "user" | "media">) {
   const hash = useLocation({ select: (location) => location.hash })
   // The URL fragment is available only in the browser.
   const active =
@@ -81,7 +75,7 @@ export function DriveSettings({
       </nav>
       <div className="settings-sections">
         {active === "folders" ? (
-          <FolderSettings workspace={workspace} />
+          <FolderSettings media={media} workspace={workspace} />
         ) : active === "profile" ? (
           <ProfileSettings user={user} />
         ) : (
@@ -206,7 +200,10 @@ function DisplayNameForm({ user }: Pick<Library, "user">) {
   )
 }
 
-function FolderSettings({ workspace }: Pick<Library, "workspace">) {
+function FolderSettings({
+  workspace,
+  media,
+}: Pick<Library, "workspace" | "media">) {
   const syncing = useDriveSyncBusy()
   const owned = workspace.sources.some((source) => !source.read_only)
   return (
@@ -234,7 +231,11 @@ function FolderSettings({ workspace }: Pick<Library, "workspace">) {
           />
         </header>
         {workspace.sources.length ? (
-          <LinkedFolders sources={workspace.sources} syncing={syncing} />
+          <LinkedFolders
+            media={media}
+            sources={workspace.sources}
+            syncing={syncing}
+          />
         ) : (
           <div className="settings-empty">
             <FolderOpen size={28} />
@@ -327,8 +328,8 @@ function FolderDiscovery({
       <div className="settings-link-row">
         <p>
           In Google Drive, share a folder you own or edit with{" "}
-          <CopyAddress address={address} /> as a Viewer. Only the Drive owner
-          can invite MediaBinder viewers.
+          <CopyAddress address={address} /> as a Viewer. The owner can grant
+          sharing permissions in MediaBinder.
         </p>
         <Button
           disabled={folders.isFetching || busy}
@@ -397,11 +398,25 @@ type Source = Library["workspace"]["sources"][number]
 // list and not the rest of the settings.
 const LinkedFolders = memo(function LinkedFolders({
   sources,
+  media,
   syncing,
 }: {
   sources: Source[]
+  media: Library["media"]
   syncing: boolean
 }) {
+  const access = useFolderAccess()
+  const byFolder = useMemo(
+    () => new Map(access.data?.map((f) => [f.folderId, f])),
+    [access.data]
+  )
+  const counts = useMemo(() => {
+    const totals = new Map<string, number>()
+    for (const item of media)
+      for (const id of item.source_ids)
+        totals.set(id, (totals.get(id) ?? 0) + 1)
+    return totals
+  }, [media])
   const [target, setTarget] = useState<Source | null>(null)
   const opener = useRef<HTMLElement | null>(null)
   const client = useQueryClient()
@@ -411,12 +426,19 @@ const LinkedFolders = memo(function LinkedFolders({
   })
   return (
     <>
+      {access.isError && (
+        <Button variant="outline" onClick={() => void access.refetch()}>
+          Retry loading folder access
+        </Button>
+      )}
       <div className="settings-folder-scroll">
         <table className="settings-folder-table" aria-label="Library folders">
           <thead>
             <tr>
               <th scope="col">Folder</th>
               <th scope="col">Access</th>
+              <th scope="col">Media</th>
+              <th scope="col">Users</th>
               <th scope="col">Last synced</th>
               <th scope="col">
                 <span className="sr-only">Actions</span>
@@ -424,70 +446,99 @@ const LinkedFolders = memo(function LinkedFolders({
             </tr>
           </thead>
           <tbody>
-            {sources.map((source) => (
-              <tr key={source.folder_id}>
-                <th scope="row">
-                  <div className="settings-folder-name">
-                    <FolderOpen size={18} />
-                    {source.read_only || source.verified ? (
-                      <Link
-                        to="/media"
-                        search={{ folders: [source.folder_id] }}
-                      >
-                        {source.folder_name}
-                      </Link>
-                    ) : (
-                      <span>{source.folder_name}</span>
-                    )}
-                  </div>
-                </th>
-                <td>
-                  {source.read_only
-                    ? "View only"
-                    : !source.verified
-                      ? "Pending verification"
-                      : source.is_editor
-                        ? "Editor"
-                        : "Owner"}
-                </td>
-                <td>
-                  {source.last_synced_at ? (
-                    <>
-                      <span className="settings-sync-prefix">Synced </span>
-                      {dateValue(source.last_synced_at)}
-                    </>
-                  ) : (
-                    "Not synced yet"
-                  )}
-                </td>
-                <td>
-                  {!source.read_only && (
-                    <div className="settings-folder-actions">
-                      {!!source.verified && !source.is_editor && (
-                        <FolderViewers source={source} />
+            {sources.map((source) => {
+              const folder = byFolder.get(source.folder_id)
+              return (
+                <tr key={source.folder_id}>
+                  <th scope="row">
+                    <div className="settings-folder-name">
+                      <FolderOpen size={18} />
+                      {source.read_only || source.verified ? (
+                        <Link
+                          to="/media"
+                          search={{ folders: [source.folder_id] }}
+                        >
+                          {source.folder_name}
+                        </Link>
+                      ) : (
+                        <span>{source.folder_name}</span>
                       )}
-                      <Tooltip>
-                        <TooltipTrigger asChild>
-                          <Button
-                            variant="ghost"
-                            size="icon"
-                            aria-label={`Unlink ${source.folder_name}`}
-                            onClick={(event) => {
-                              opener.current = event.currentTarget
-                              setTarget(source)
-                            }}
-                            disabled={unlink.isPending || syncing}
-                          >
-                            <Unlink />
-                          </Button>
-                        </TooltipTrigger>
-                        <TooltipContent>Unlink folder</TooltipContent>
-                      </Tooltip>
                     </div>
-                  )}
-                </td>
-              </tr>
-            ))}
+                  </th>
+                  <td>
+                    {source.read_only
+                      ? "Shared"
+                      : !source.verified
+                        ? "Pending verification"
+                        : source.is_editor
+                          ? "Editor"
+                          : "Owner"}
+                  </td>
+                  <td>
+                    <span className="settings-sync-prefix">Media </span>
+                    {(counts.get(source.folder_id) ?? 0).toLocaleString()}
+                  </td>
+                  <td>
+                    <span className="settings-sync-prefix">Users </span>
+                    {folder ? (
+                      <FolderMembers folder={folder} />
+                    ) : access.isPending ? (
+                      "…"
+                    ) : (
+                      <span title="User list unavailable">—</span>
+                    )}
+                  </td>
+                  <td>
+                    {source.last_synced_at ? (
+                      <>
+                        <span className="settings-sync-prefix">Synced </span>
+                        {dateValue(source.last_synced_at)}
+                      </>
+                    ) : (
+                      "Not synced yet"
+                    )}
+                  </td>
+                  <td>
+                    <div className="settings-folder-actions">
+                      {folder?.canInvite && (
+                        <AccessDialog
+                          folders={[folder]}
+                          trigger={
+                            <Button
+                              aria-label={`Share ${source.folder_name}`}
+                              variant="outline"
+                              size="sm"
+                            >
+                              <UserRoundPlus />
+                              Share
+                            </Button>
+                          }
+                        />
+                      )}
+                      {!source.read_only && (
+                        <Tooltip>
+                          <TooltipTrigger asChild>
+                            <Button
+                              variant="ghost"
+                              size="icon"
+                              aria-label={`Unlink ${source.folder_name}`}
+                              onClick={(event) => {
+                                opener.current = event.currentTarget
+                                setTarget(source)
+                              }}
+                              disabled={unlink.isPending || syncing}
+                            >
+                              <Unlink />
+                            </Button>
+                          </TooltipTrigger>
+                          <TooltipContent>Unlink folder</TooltipContent>
+                        </Tooltip>
+                      )}
+                    </div>
+                  </td>
+                </tr>
+              )
+            })}
           </tbody>
         </table>
       </div>
@@ -519,98 +570,3 @@ const LinkedFolders = memo(function LinkedFolders({
     </>
   )
 })
-
-function FolderViewers({ source }: { source: Source }) {
-  const client = useQueryClient()
-  const [email, setEmail] = useState("")
-  const update = useMutation({
-    mutationFn: ({ email, remove }: { email: string; remove: boolean }) =>
-      action(remove ? "revoke-viewer" : "invite-viewer", {
-        email,
-        folderId: source.folder_id,
-      }),
-    onSuccess: async (_, operation) => {
-      if (!operation.remove) setEmail("")
-      await client.invalidateQueries({ queryKey: ["library"] })
-      toast.success(
-        operation.remove ? "Viewer access removed" : "Viewer invited",
-        operation.remove
-          ? "This account can no longer open the shared folder."
-          : "The viewer can sign in with their Google account."
-      )
-    },
-    onError: (error) => toast.error("Could not update access", error.message),
-  })
-  return (
-    <Dialog
-      onOpenChange={() => {
-        setEmail("")
-      }}
-    >
-      <DialogTrigger asChild>
-        <Button
-          aria-label={`Share ${source.folder_name}`}
-          variant="outline"
-          size="sm"
-        >
-          <UserRoundPlus />
-          Share{source.viewers?.length ? ` (${source.viewers.length})` : ""}
-        </Button>
-      </DialogTrigger>
-      <DialogContent>
-        <DialogHeader>
-          <DialogTitle className="break-words">
-            Share {source.folder_name}
-          </DialogTitle>
-          <DialogDescription>
-            Viewers can see and download media from this folder and its
-            subfolders when they sign in with the Google account you add. They
-            can’t edit the library or invite others.
-          </DialogDescription>
-        </DialogHeader>
-        <form
-          className="flex flex-wrap gap-2"
-          onSubmit={(event) => {
-            event.preventDefault()
-            update.mutate({ email, remove: false })
-          }}
-        >
-          <Input
-            className="min-w-40 flex-1"
-            type="email"
-            autoComplete="off"
-            maxLength={254}
-            placeholder="Google account email"
-            aria-label="Google account email"
-            value={email}
-            onChange={(event) => setEmail(event.target.value)}
-            disabled={update.isPending}
-            required
-          />
-          <Button disabled={!email.trim() || update.isPending}>
-            Add viewer
-          </Button>
-        </form>
-        <div className="max-h-60 overflow-y-auto">
-          {source.viewers?.map((address) => (
-            <div
-              key={address}
-              className="flex items-center gap-2 border-t py-2 text-sm"
-            >
-              <span className="min-w-0 flex-1 break-all">{address}</span>
-              <Button
-                variant="ghost"
-                size="sm"
-                disabled={update.isPending}
-                aria-label={`Remove access for ${address}`}
-                onClick={() => update.mutate({ email: address, remove: true })}
-              >
-                Remove
-              </Button>
-            </div>
-          ))}
-        </div>
-      </DialogContent>
-    </Dialog>
-  )
-}

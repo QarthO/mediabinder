@@ -312,8 +312,8 @@ describeMysql("shared folders", () => {
       email: "friend@example.org",
       requestId: randomUUID(),
     })
-    expect((await library(editor)).workspace.sources[0].viewers).toEqual([
-      "friend@example.org",
+    expect(await act(editor, "folder-access", {})).toMatchObject([
+      { members: [{ email: "friend@example.org" }] },
     ])
   })
 
@@ -375,7 +375,7 @@ describeMysql("shared folders", () => {
         await act(original, "source", { folderId: id })
       }
       expect((await library(original)).workspace.sources).toMatchObject([
-        { verified: 1, is_editor: 1, viewers: [] },
+        { verified: 1, is_editor: 1 },
       ])
       expect((await library(viewer)).workspace.sources).toEqual([])
       expect(await rows("SELECT * FROM folder_invites")).toEqual([])

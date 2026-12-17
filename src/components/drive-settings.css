@@ -162,9 +162,15 @@
   font-weight: 500;
   font-size: 0.75rem;
 }
-.settings-folder-table thead th:nth-child(2),
-.settings-folder-table thead th:nth-child(3) {
-  width: 21%;
+.settings-folder-table thead th:nth-child(2) {
+  width: 14%;
+}
+.settings-folder-table thead th:nth-child(3),
+.settings-folder-table thead th:nth-child(4) {
+  width: 11%;
+}
+.settings-folder-table thead th:nth-child(5) {
+  width: 18%;
 }
 .settings-folder-table thead th:last-child {
   width: 11rem;
@@ -253,7 +259,7 @@
     flex-shrink: 0;
   }
 }
-@container (max-width: 700px) {
+@container (max-width: 800px) {
   .settings-folder-table thead {
     position: absolute;
     width: 1px;
@@ -281,7 +287,7 @@
     font-size: 0.75rem;
   }
   .settings-folder-table td:last-child {
-    grid-row: 1 / 4;
+    grid-row: 1 / 6;
     grid-column: 2;
   }
   .settings-sync-prefix {
@@ -302,6 +308,9 @@
   .settings-folder-table tr {
     display: flex;
     flex-wrap: wrap;
+  }
+  .settings-folder-table td:not(:last-child) {
+    flex-basis: 45%;
   }
   .settings-folder-table th,
   .settings-folder-table td:last-child {

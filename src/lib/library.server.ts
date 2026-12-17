@@ -85,7 +85,6 @@ export const load = Effect.fn("Library.load")(function* (
     watches,
     syncState,
     sourceMembership,
-    grants,
     shared,
     sharedCopies,
     displayNames,
@@ -145,11 +144,6 @@ export const load = Effect.fn("Library.load")(function* (
         "SELECT media_id,folder_id FROM media_source WHERE user_id=?",
         [user.id]
       ),
-      query<{ folder_id: string; email: string }>(
-        "library.invites",
-        "SELECT i.folder_id,i.email FROM folder_invites i JOIN drive_folder f ON f.user_id=i.owner_id AND f.folder_id=i.folder_id WHERE i.owner_id=? AND f.verified=TRUE AND f.is_editor=FALSE ORDER BY i.email",
-        [user.id]
-      ),
       query<DriveSource>(
         "library.sharedFolders",
         `SELECT folder_id,folder_name,last_synced_at FROM (${viewerRoots}) roots ORDER BY folder_name`,
@@ -170,12 +164,6 @@ export const load = Effect.fn("Library.load")(function* (
     { concurrency: QUERY_POOL_SIZE }
   )
   const localRoots = new Set(sources.map((s) => s.folder_id))
-  const viewersByFolder = new Map<string, string[]>()
-  for (const grant of grants) {
-    const emails = viewersByFolder.get(grant.folder_id)
-    if (emails) emails.push(grant.email)
-    else viewersByFolder.set(grant.folder_id, [grant.email])
-  }
   const foldersByCopy = new Map<string, string[]>()
   for (const source of sourceMembership)
     foldersByCopy.set(source.media_id, [
@@ -280,10 +268,7 @@ export const load = Effect.fn("Library.load")(function* (
     posts,
     workspace: {
       sources: [
-        ...sources.map((source) => ({
-          ...source,
-          viewers: viewersByFolder.get(source.folder_id) ?? [],
-        })),
+        ...sources,
         ...shared
           .filter((s) => !localRoots.has(s.folder_id))
           .map((source) => ({ ...source, read_only: true })),

@@ -64,7 +64,7 @@ describeMysql("folder invitations", () => {
     const visible = await library(viewer)
     expect(visible.media.map((m) => m.id)).toEqual([media])
     expect(visible.media[0].read_only).toBe(true)
-    expect(visible.workspace.sources[0].viewers).toBeUndefined()
+    expect(await act(viewer, "folder-access", {})).toEqual([])
     expect(
       await rejectedStatus(
         act(viewer, "invite-viewer", { ...invite, email: outsider.email })
