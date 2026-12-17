@@ -52,7 +52,14 @@ export interface AccessEvent extends FolderMember {
   id: number
   folderName: string
   actor: string
-  operation: "invited" | "changed" | "removed"
+  mediaName: string | null
+  operation:
+    | "invited"
+    | "changed"
+    | "removed"
+    | "viewed"
+    | "played"
+    | "downloaded"
   createdAt: string
 }
 

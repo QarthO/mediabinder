@@ -14,12 +14,12 @@ const defaultSorting: WorkspacePreferences["sorting"] = [
 const sortingSchema = z
   .array(
     z.object({
-      id: z.enum(["display_name", "uploaded_at", "size"]),
+      id: z.enum(["display_name", "uploaded_at", "size", "views", "downloads"]),
       desc: z.boolean(),
     })
   )
   .min(1)
-  .max(3)
+  .max(5)
   .refine(
     (sorting) =>
       new Set(sorting.map((column) => column.id)).size === sorting.length

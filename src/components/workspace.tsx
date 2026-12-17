@@ -354,7 +354,6 @@ function WorkspaceContent({
     sorting,
     setSorting,
     openMedia,
-    data?.tag_colors ?? {},
     data?.sets ?? [],
     selectionMode
   )
@@ -407,15 +406,18 @@ function WorkspaceContent({
     return { tagCounts, editableTags }
   }, [catalogMedia, data.sets])
   const sort =
-    sorting[0]?.id === "uploaded_at"
-      ? sorting[0].desc
-        ? "newest"
-        : "oldest"
-      : sorting[0]?.id === "display_name" && !sorting[0].desc
-        ? "name"
-        : sorting[0]?.id === "size" && sorting[0].desc
-          ? "largest"
-          : "custom"
+    sorting[0]?.desc &&
+    (sorting[0].id === "views" || sorting[0].id === "downloads")
+      ? sorting[0].id
+      : sorting[0]?.id === "uploaded_at"
+        ? sorting[0].desc
+          ? "newest"
+          : "oldest"
+        : sorting[0]?.id === "display_name" && !sorting[0].desc
+          ? "name"
+          : sorting[0]?.id === "size" && sorting[0].desc
+            ? "largest"
+            : "custom"
   const visibleSets = useMemo(
     () =>
       filterSets(data.sets, scopedMedia, {
@@ -1076,6 +1078,9 @@ function WorkspaceContent({
             selected={selected}
             data={data}
             items={items}
+            keepReelOrder={sorting.some(
+              ({ id }) => id === "views" || id === "downloads"
+            )}
             onSelect={openMedia}
             onClose={() => setSelected(null)}
           />

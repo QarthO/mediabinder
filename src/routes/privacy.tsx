@@ -33,6 +33,14 @@ function Privacy() {
         verified Google account. Removing a viewer stops new access through that
         invitation. Copies already saved on a device can remain there.
       </p>
+      <h2>Media activity</h2>
+      <p>
+        Folder owners can see your account email, the item name and the time
+        when you start a download in MediaBinder, view a photo or play a video.
+        Views and plays count after more than two seconds with the item visible
+        and uncensored. Repeat visits, replays and downloads count separately.
+        Unlinking the folder deletes its activity history.
+      </p>
       <h2>Notifications</h2>
       <p>
         We store folder activity, delivery preferences and read status. Resend

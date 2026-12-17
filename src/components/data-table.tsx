@@ -2,7 +2,7 @@ import { allowed, canTag } from "@/lib/folder-access"
 import { useMediaPreviewIntent } from "@/lib/media-preview"
 import { formatNameList } from "@/lib/name-list"
 import { useMobile } from "@/hooks/use-mobile"
-import { ChipOverflow } from "./chip-overflow"
+import { downloadStarted } from "@/lib/media-counts"
 import { MediaSets } from "./media-sets"
 import { tagStyle, sameTagColors } from "@/lib/tag-colors"
 import {
@@ -30,14 +30,14 @@ import {
   type Table,
 } from "@tanstack/react-table"
 import { VirtualTable, SortHeader } from "./virtual-table"
-import { X, Download, MoreHorizontal } from "lucide-react"
+import { Eye, Play, X, Download, MoreHorizontal } from "lucide-react"
 import { useMutation, useQueryClient } from "@tanstack/react-query"
 import { toast } from "./ui/sonner"
 import { action } from "@/lib/api"
 import { Tooltip, TooltipContent, TooltipTrigger } from "./ui/tooltip"
 import { Thumbnail } from "./thumbnail"
 import { CopyBadge } from "./copies"
-import { bytes } from "@/lib/utils"
+import { bytes, compactCount, countLabel } from "@/lib/utils"
 import { TagOptions, TagPopover } from "./tag-popover"
 import { mediaDate } from "@/lib/media-date"
 import {
@@ -118,13 +118,7 @@ const mediaColumns = columnHelper.columns([
   columnHelper.accessor("tags", {
     header: "Tags",
     enableSorting: false,
-    cell: ({ row, table }) => (
-      <MediaTags
-        media={row.original}
-        colors={table.options.meta!.tagColors}
-        compact
-      />
-    ),
+    cell: ({ row }) => <TableTags media={row.original} />,
   }),
   columnHelper.display({
     id: "sets",
@@ -132,14 +126,31 @@ const mediaColumns = columnHelper.columns([
     enableSorting: false,
     cell: ({ row, table }) =>
       row.original.read_only ? (
-        <span className="muted">Shared</span>
+        <span title="Shared sets are private">—</span>
       ) : (
         <MediaSets
           media={row.original}
           sets={table.options.meta!.sets}
-          compact
+          showCount
         />
       ),
+  }),
+  columnHelper.accessor(
+    ({ activity }) => (activity ? activity.views + activity.plays : undefined),
+    {
+      id: "views",
+      header: "Activity",
+      sortFn: "basic",
+      sortUndefined: "last",
+      enableSorting: true,
+      cell: ({ row }) => <ActivityCounts media={row.original} />,
+    }
+  ),
+  // Both values are rendered together, but keep independent numeric sort keys.
+  columnHelper.accessor((media) => media.activity?.downloads, {
+    id: "downloads",
+    sortFn: "basic",
+    sortUndefined: "last",
   }),
   columnHelper.accessor("uploaded_at", {
     header: "Uploaded",
@@ -167,7 +178,6 @@ export function useMediaTable(
   sorting: SortingState,
   onSortingChange: OnChangeFn<SortingState>,
   onOpen: (media: Media) => void,
-  tagColors: Record<string, string>,
   sets: MediaSet[],
   selectionMode: boolean
 ) {
@@ -219,10 +229,10 @@ export function useMediaTable(
     {
       data,
       columns: mediaColumns,
+      initialState: { columnVisibility: { downloads: false } },
       meta: {
         previewIntent,
         onOpen,
-        tagColors,
         sets,
         selectionMode,
         select,
@@ -316,7 +326,7 @@ function DataTableView({
         <TableSpacer
           table={table}
           height={height}
-          columns={table.getAllLeafColumns().length}
+          columns={table.getVisibleLeafColumns().length}
         />
       )}
       renderRow={(row, index, start, measureElement) => (
@@ -340,7 +350,7 @@ type MediaHeader = ReturnType<
 >[number]["headers"][number]
 
 // Only the sort indicator reads the sorting atom, so a sort change redraws the
-// three sortable headers and nothing else. Headers keep their identity across
+// sortable headers and nothing else. Headers keep their identity across
 // table renders, so a selection or data change does not touch them.
 const TableHeaderCell = memo(
   function TableHeaderCell({
@@ -443,11 +453,6 @@ function sameRowProps(previous: MediaRowProps, next: MediaRowProps) {
     previous.index === next.index &&
     previous.start === next.start &&
     previous.measureElement === next.measureElement &&
-    sameTagColors(
-      previous.row.original.tags,
-      previous.meta.tagColors,
-      next.meta.tagColors
-    ) &&
     previous.meta.sets === next.meta.sets
   )
 }
@@ -499,28 +504,21 @@ const MediaTableRow = memo(
                 size={row.original.size}
               />
             </td>
+            <td className="mobile-media-counts">
+              <ActivityCounts media={row.original} />
+            </td>
             <td className="mobile-media-actions">
-              {row.original.read_only ? (
-                <span className="muted">Shared</span>
-              ) : (
-                <>
-                  <MobileMetadata
-                    media={row.original}
-                    meta={meta}
-                    kind="tags"
-                  />
-                  <MobileMetadata
-                    media={row.original}
-                    meta={meta}
-                    kind="sets"
-                  />
-                </>
-              )}
+              <div className="mobile-metadata">
+                <TableTags media={row.original} />
+                {!row.original.read_only && (
+                  <MediaSets media={row.original} sets={meta.sets} showCount />
+                )}
+              </div>
               <MediaActions media={row.original} sets={meta.sets} mobile />
             </td>
           </>
         ) : (
-          row.getAllCells().map((cell) => (
+          row.getVisibleCells().map((cell) => (
             <td key={cell.id}>
               <FlexRender cell={cell} />
             </td>
@@ -731,11 +729,9 @@ export const MediaTags = memo(
   function MediaTags({
     media,
     colors,
-    compact = false,
   }: {
     media: Media
     colors: Record<string, string>
-    compact?: boolean
   }) {
     const client = useQueryClient()
     const remove = useMutation({
@@ -769,21 +765,12 @@ export const MediaTags = memo(
           />
         )}
         <div className="tag-chips">
-          {media.tags.length ? (
-            compact ? (
-              <ChipOverflow label="tags">{chips}</ChipOverflow>
-            ) : (
-              chips
-            )
-          ) : (
-            <span className="no-tags">None</span>
-          )}
+          {media.tags.length ? chips : <span className="no-tags">None</span>}
         </div>
       </div>
     )
   },
   (previous, next) =>
-    previous.compact === next.compact &&
     previous.media.id === next.media.id &&
     previous.media.display_name === next.media.display_name &&
     previous.media.rights === next.media.rights &&
@@ -802,6 +789,7 @@ const MediaActions = memo(function MediaActions({
   sets: MediaSet[]
   mobile?: boolean
 }) {
+  const client = useQueryClient()
   const copy = (value: string) =>
     (
       navigator.clipboard?.writeText(value) ??
@@ -824,8 +812,9 @@ const MediaActions = memo(function MediaActions({
         <Tooltip>
           <TooltipTrigger asChild>
             <a
-              href={`/api/media/${encodeURIComponent(media.id)}`}
+              href={`/api/media/${encodeURIComponent(media.id)}?download`}
               download={media.raw_name}
+              onClick={() => downloadStarted(client, media.id)}
               aria-label={`Download ${media.display_name}`}
             >
               <Download size={16} />
@@ -845,8 +834,9 @@ const MediaActions = memo(function MediaActions({
           {mobile && media.available && allowed(media, "download") && (
             <DropdownMenuItem asChild>
               <a
-                href={`/api/media/${encodeURIComponent(media.id)}`}
+                href={`/api/media/${encodeURIComponent(media.id)}?download`}
                 download={media.raw_name}
+                onClick={() => downloadStarted(client, media.id)}
               >
                 Download original
               </a>
@@ -881,25 +871,41 @@ const MediaActions = memo(function MediaActions({
   )
 })
 
-function MobileMetadata({
-  media,
-  meta,
-  kind,
-}: {
-  media: Media
-  meta: MediaTableMeta
-  kind: "tags" | "sets"
-}) {
-  return kind === "tags" ? (
+function TableTags({ media }: { media: Media }) {
+  return (
     <TagPopover
       media={media}
       ids={[media.id]}
       existing={media.tags}
       label={`Manage tags for ${media.display_name}`}
-      iconOnly
+      showCount
     />
-  ) : (
-    <MediaSets media={media} sets={meta.sets} iconOnly />
+  )
+}
+
+function ActivityCounts({ media }: { media: Media }) {
+  if (!media.activity)
+    return <span title="Activity is private to the folder owner">—</span>
+  const { views, plays, downloads } = media.activity
+  const video = media.mime_type.startsWith("video/")
+  const Icon = video ? Play : Eye
+  const label = `${countLabel(views + plays, video ? "play" : "view")}, ${countLabel(downloads, "download")}`
+  return (
+    <span
+      className="activity-counts"
+      title={label}
+      aria-label={label}
+      role="img"
+    >
+      <span>
+        <Icon size={15} />
+        {compactCount(views + plays)}
+      </span>
+      <span>
+        <Download size={15} />
+        {compactCount(downloads)}
+      </span>
+    </span>
   )
 }
 

@@ -147,7 +147,12 @@ export const accessPage = Effect.fn("Invitations.page")(function* (
   const limit = 50
   const source = history ? "folder_access_event" : "folder_invites"
   const fields = history
-    ? ["entry.email", "f.folder_name", "entry.actor", "entry.operation"]
+    ? [
+        "COALESCE(entry.media_name,entry.email)",
+        "f.folder_name",
+        "entry.actor",
+        "entry.operation",
+      ]
     : ["entry.email", "f.folder_name"]
   const match = search
     ? " AND (" +
@@ -160,7 +165,7 @@ export const accessPage = Effect.fn("Invitations.page")(function* (
     : ""
   const params = search ? [userId, ...fields.map(() => search)] : [userId]
   const from = `${scope} JOIN ${source} entry ON entry.owner_id=f.user_id AND entry.folder_id=f.folder_id
- WHERE ${authorized} ${history ? "AND (actor.id=f.user_id OR mine.can_manage)" : ""}${match}`
+ WHERE ${authorized} ${history ? "AND (actor.id=f.user_id OR (mine.can_manage AND entry.media_id IS NULL))" : ""}${match}`
   let counts: AccessPage["counts"]
   if (!offset) {
     const [summary] = yield* db.queryRows<
@@ -179,7 +184,7 @@ export const accessPage = Effect.fn("Invitations.page")(function* (
     }
   }
   const detail = history
-    ? "entry.id,entry.actor,entry.operation,entry.created_at AS createdAt"
+    ? "entry.id,entry.media_name AS mediaName,entry.actor,entry.operation,entry.created_at AS createdAt"
     : `f.user_id AS ownerId,f.folder_id AS folderId,actor.id=f.user_id AS owner,
  mine.can_invite AS invite,mine.can_remove AS removal,mine.can_manage AS manage`
   // Every sort has a unique tie-breaker, including entries sharing a timestamp.
@@ -199,7 +204,7 @@ export const accessPage = Effect.fn("Invitations.page")(function* (
     "invitations.page",
     `SELECT ${detail},f.folder_name AS folderName,entry.email,entry.rights,entry.can_invite AS canInvite,
  entry.can_remove AS canRemove,entry.can_manage AS canManage ${from}
- ORDER BY ${orders[sort]} ${direction},${tie} LIMIT ? OFFSET ?`,
+ ORDER BY ${history && sort === "email" ? "COALESCE(entry.media_name,entry.email)" : orders[sort]} ${direction},${tie} LIMIT ? OFFSET ?`,
     [...params, limit + 1, offset]
   )
   const rows = records.slice(0, limit).map((row) => {
@@ -216,6 +221,7 @@ export const accessPage = Effect.fn("Invitations.page")(function* (
         ...member,
         id: row.id,
         actor: row.actor,
+        mediaName: row.mediaName,
         operation: row.operation,
         createdAt: row.createdAt,
       }

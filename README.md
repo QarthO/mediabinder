@@ -88,6 +88,10 @@ Unlinking removes all invitations for that root and retains its curation. Remove
 
 ### Activity and delivery
 
+Folder owners see plays or photo views and downloads in **File details**. **Settings → Activity** shows the item, account and time. Media activity stays private to the owner of the folder used for access, even when another owner has the same file. Unlinking the folder clears its activity and associated counts.
+
+A photo counts after more than two continuous seconds visible and uncensored. Videos need over two seconds of visible, uncensored playback. Pauses, buffering and seeking add no time. Revisiting an item or replaying a finished video can count again. The viewer reports these events, so the counts are approximate. Downloads count when the original download starts successfully in MediaBinder. The browser cannot confirm that a file was saved.
+
 Open the sidebar bell for recent activity or **View all notifications** for the inbox. **Settings → Notifications** lets each account choose in-app, email and push delivery for invitations, access removal and new media. An invitation is waiting in the inbox when a verified recipient first signs in. Withdrawing access retires old links and cancels pending invitations. The first successful sync establishes a baseline. Subsequent manual and automatic scans report new files once per folder per scan to the owner and viewers.
 
 - **Email** defaults on for invitations and removals. New media emails are opt-in. Set `RESEND_API_KEY` and `RESEND_FROM` on both web and worker, using a verified sender domain. The worker retries with a stable delivery key. Messages omit folder names and media details. Events created before the sender was configured are not mailed retroactively.

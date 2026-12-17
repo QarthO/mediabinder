@@ -1,5 +1,11 @@
 import type { MediaRight } from "./folder-access"
+export interface MediaActivity {
+  views: number
+  plays: number
+  downloads: number
+}
 export interface Media {
+  activity?: MediaActivity
   rights?: MediaRight[]
   read_only?: boolean
   id: string
