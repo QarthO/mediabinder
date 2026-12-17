@@ -1,11 +1,15 @@
+/* Keep both buttons independently focusable. Align the tag action with
+   the first line of the grid's fixed 64px metadata area. */
+.media-card .media-title-with-tags {
+  padding-right: 32px;
+}
 .media-card > .tag-button {
   position: absolute;
-  bottom: 72px;
-  right: 8px;
-  width: 32px;
-  height: 32px;
-  background: var(--media-overlay);
-  color: var(--foreground);
+  bottom: 24px;
+  right: 4px;
+  width: 36px;
+  height: 36px;
+  color: var(--muted-foreground);
 }
 @media (pointer: coarse) {
   .media-card > .tag-button {
@@ -26,7 +30,7 @@
   border-radius: 50%;
 }
 .media-card > .tag-button:is(:hover, [aria-expanded="true"]) {
-  background: var(--background);
+  background: var(--accent);
   color: var(--primary);
 }
 .tag-popover[data-picker="tags"] {
