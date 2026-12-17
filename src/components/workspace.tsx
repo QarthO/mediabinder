@@ -394,12 +394,17 @@ function WorkspaceContent({
       selectMedia(latestTable.current, id, modifiers),
     []
   )
-  const tagCounts = useMemo(() => {
-    const counts: Record<string, number> = {}
-    for (const media of catalogMedia)
-      for (const tag of media.tags) counts[tag] = (counts[tag] ?? 0) + 1
-    return counts
-  }, [catalogMedia])
+  const { tagCounts, editableTags } = useMemo(() => {
+    const tagCounts: Record<string, number> = Object.create(null)
+    const editableTags = new Set(data.sets.flatMap((set) => set.tags))
+    for (const media of catalogMedia) {
+      for (const tag of media.tags) {
+        tagCounts[tag] = (tagCounts[tag] ?? 0) + 1
+        if (!media.read_only) editableTags.add(tag)
+      }
+    }
+    return { tagCounts, editableTags }
+  }, [catalogMedia, data.sets])
   const sort =
     sorting[0]?.id === "uploaded_at"
       ? sorting[0].desc
@@ -509,6 +514,7 @@ function WorkspaceContent({
           selected={selectedTags}
           colors={data.tag_colors}
           counts={tagCounts}
+          editableTags={editableTags}
           compact={sidebarCollapsed}
           onExpand={() => setCollapsed(false)}
           onChange={(tags) => {
@@ -553,6 +559,7 @@ function WorkspaceContent({
       allTags,
       selectedTags,
       tagCounts,
+      editableTags,
       changePage,
       clearSearch,
       client,

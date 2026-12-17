@@ -6,6 +6,7 @@ export function SidebarTags({
   selected,
   colors,
   counts,
+  editableTags,
   onChange,
   onColor,
   compact,
@@ -15,6 +16,7 @@ export function SidebarTags({
   selected: string[]
   colors: Record<string, string>
   counts: Record<string, number>
+  editableTags: ReadonlySet<string>
   onChange: (tags: string[]) => void
   onColor: (tag: string, color: string) => void
   compact: boolean
@@ -82,14 +84,22 @@ export function SidebarTags({
                     <span title={tag}>{tag}</span>
                     <small>{counts[tag] ?? 0}</small>
                   </label>
-                  <input
-                    className="sidebar-tag-color"
-                    type="color"
-                    aria-label={`Color for ${tag}`}
-                    title={`Change ${tag} color`}
-                    value={colors[tag] ?? "#7dd3fc"}
-                    onChange={(event) => onColor(tag, event.target.value)}
-                  />
+                  {editableTags.has(tag) ? (
+                    <input
+                      className="sidebar-tag-color"
+                      type="color"
+                      aria-label={`Color for ${tag}`}
+                      title={`Change ${tag} color`}
+                      value={colors[tag] ?? "#7dd3fc"}
+                      onChange={(event) => onColor(tag, event.target.value)}
+                    />
+                  ) : (
+                    <span
+                      aria-hidden
+                      className="size-[15px] shrink-0 rounded-full"
+                      style={{ background: colors[tag] ?? "var(--primary)" }}
+                    />
+                  )}
                 </div>
               ))}
               {!matching.length && (

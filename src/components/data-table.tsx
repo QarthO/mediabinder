@@ -39,7 +39,7 @@ import {
   ArrowUp,
   ArrowUpDown,
   X,
-  ArrowUpRight,
+  Download,
   MoreHorizontal,
 } from "lucide-react"
 import { useMutation, useQueryClient } from "@tanstack/react-query"
@@ -142,9 +142,16 @@ const mediaColumns = columnHelper.columns([
     id: "sets",
     header: "Sets",
     enableSorting: false,
-    cell: ({ row, table }) => (
-      <MediaSets media={row.original} sets={table.options.meta!.sets} compact />
-    ),
+    cell: ({ row, table }) =>
+      row.original.read_only ? (
+        <span className="muted">View only</span>
+      ) : (
+        <MediaSets
+          media={row.original}
+          sets={table.options.meta!.sets}
+          compact
+        />
+      ),
   }),
   columnHelper.accessor("uploaded_at", {
     header: "Uploaded",
@@ -563,8 +570,22 @@ const MediaTableRow = memo(
               />
             </td>
             <td className="mobile-media-actions">
-              <MobileMetadata media={row.original} meta={meta} kind="tags" />
-              <MobileMetadata media={row.original} meta={meta} kind="sets" />
+              {row.original.read_only ? (
+                <span className="muted">View only</span>
+              ) : (
+                <>
+                  <MobileMetadata
+                    media={row.original}
+                    meta={meta}
+                    kind="tags"
+                  />
+                  <MobileMetadata
+                    media={row.original}
+                    meta={meta}
+                    kind="sets"
+                  />
+                </>
+              )}
               <MediaActions media={row.original} sets={meta.sets} mobile />
             </td>
           </>
@@ -797,25 +818,29 @@ export const MediaTags = memo(
     const chips = media.tags.map((tag) => (
       <span className="tag" style={tagStyle(colors[tag])} key={tag}>
         <span title={tag}>{tag}</span>
-        <button
-          type="button"
-          aria-label={`Remove ${tag} tag from ${media.display_name}`}
-          disabled={remove.isPending}
-          onClick={() => remove.mutate(tag)}
-        >
-          <X size={12} />
-        </button>
+        {!media.read_only && (
+          <button
+            type="button"
+            aria-label={`Remove ${tag} tag from ${media.display_name}`}
+            disabled={remove.isPending}
+            onClick={() => remove.mutate(tag)}
+          >
+            <X size={12} />
+          </button>
+        )}
       </span>
     ))
     return (
       <div className="table-tags">
-        <TagPopover
-          media={media}
-          ids={[media.id]}
-          existing={media.tags}
-          allTags={allTags}
-          label={`Add tags to ${media.display_name}`}
-        />
+        {!media.read_only && (
+          <TagPopover
+            media={media}
+            ids={[media.id]}
+            existing={media.tags}
+            allTags={allTags}
+            label={`Add tags to ${media.display_name}`}
+          />
+        )}
         <div className="tag-chips">
           {media.tags.length ? (
             compact ? (
@@ -834,6 +859,7 @@ export const MediaTags = memo(
     previous.compact === next.compact &&
     previous.media.id === next.media.id &&
     previous.media.display_name === next.media.display_name &&
+    previous.media.read_only === next.media.read_only &&
     previous.media.mime_type === next.media.mime_type &&
     previous.media.tags === next.media.tags &&
     sameStrings(previous.allTags, next.allTags) &&
@@ -869,16 +895,19 @@ const MediaActions = memo(function MediaActions({
     )
   return (
     <div className="media-row-actions">
-      {!mobile && (
-        <a
-          href={`https://drive.google.com/file/d/${media.drive_id}/view`}
-          target="_blank"
-          rel="noopener noreferrer"
-          aria-label={`Open ${media.display_name} in Drive`}
-          title="Open in Drive"
-        >
-          <ArrowUpRight size={16} />
-        </a>
+      {!mobile && media.available && (
+        <Tooltip>
+          <TooltipTrigger asChild>
+            <a
+              href={`/api/media/${encodeURIComponent(media.id)}`}
+              download={media.raw_name}
+              aria-label={`Download ${media.display_name}`}
+            >
+              <Download size={16} />
+            </a>
+          </TooltipTrigger>
+          <TooltipContent>Download original</TooltipContent>
+        </Tooltip>
       )}
       <DropdownMenu>
         <DropdownMenuTrigger
@@ -888,18 +917,15 @@ const MediaActions = memo(function MediaActions({
           <MoreHorizontal size={17} />
         </DropdownMenuTrigger>
         <DropdownMenuContent align="end">
-          {mobile && (
-            <>
-              <DropdownMenuItem asChild>
-                <a
-                  href={`https://drive.google.com/file/d/${media.drive_id}/view`}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                >
-                  Open in Drive
-                </a>
-              </DropdownMenuItem>
-            </>
+          {mobile && media.available && (
+            <DropdownMenuItem asChild>
+              <a
+                href={`/api/media/${encodeURIComponent(media.id)}`}
+                download={media.raw_name}
+              >
+                Download original
+              </a>
+            </DropdownMenuItem>
           )}
           <DropdownMenuItem onSelect={() => void copy(media.raw_name)}>
             Copy file name
@@ -923,14 +949,6 @@ const MediaActions = memo(function MediaActions({
             }
           >
             Copy sets
-          </DropdownMenuItem>
-          <DropdownMenuItem
-            disabled={!media.parent_ids[0] && !media.source_ids[0]}
-            onSelect={() =>
-              void copy(media.parent_ids[0] ?? media.source_ids[0])
-            }
-          >
-            Copy Drive folder ID
           </DropdownMenuItem>
         </DropdownMenuContent>
       </DropdownMenu>
@@ -976,6 +994,7 @@ export function MediaSelectionActions({
           .rows.map((row) => row.original)
         if (!mediaItems.length) return null
         const selected = mediaItems.map((media) => media.id)
+        const viewOnly = mediaItems.some((media) => media.read_only)
         return (
           <div
             className="media-selection-overlay"
@@ -983,18 +1002,24 @@ export function MediaSelectionActions({
             aria-label="Selected media actions"
           >
             <span aria-live="polite">{selected.length} selected</span>
-            <TagPopover
-              ids={selected}
-              mediaItems={mediaItems}
-              allTags={allTags}
-              label="Add tags to selected media"
-              bulk
-            />
-            <MediaSets
-              mediaItems={mediaItems}
-              sets={table.options.meta!.sets}
-              bulk
-            />
+            {viewOnly ? (
+              <span className="muted">Includes view-only media</span>
+            ) : (
+              <>
+                <TagPopover
+                  ids={selected}
+                  mediaItems={mediaItems}
+                  allTags={allTags}
+                  label="Add tags to selected media"
+                  bulk
+                />
+                <MediaSets
+                  mediaItems={mediaItems}
+                  sets={table.options.meta!.sets}
+                  bulk
+                />
+              </>
+            )}
             <button
               className="icon-button"
               aria-label="Clear selection"
