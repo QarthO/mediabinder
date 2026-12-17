@@ -58,6 +58,7 @@ const send = Effect.fn("Notifications.deliver")(function* (id: number) {
   )
   if (!row) return
   const { subject, text } = message(row)
+  const replyTo = process.env.RESEND_REPLY_TO?.trim()
   const result = yield* Effect.tryPromise({
     try: async (signal) => {
       const response = await fetch("https://api.resend.com/emails", {
@@ -71,13 +72,14 @@ const send = Effect.fn("Notifications.deliver")(function* (id: number) {
         },
         body: JSON.stringify({
           from: process.env.RESEND_FROM?.trim(),
+          reply_to: replyTo ? [replyTo] : undefined,
           to: [row.recipient],
           subject,
           text:
             text +
             "\n\nOpen MediaBinder\n" +
             appUrl() +
-            "/notifications\n\nManage notifications\n" +
+            "/media\n\nManage notifications\n" +
             appUrl() +
             "/settings#notifications",
         }),

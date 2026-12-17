@@ -17,7 +17,9 @@ MySQL data persists in the `mysql-data` volume. `pnpm dev:docker:down` stops a d
 
 ## Kiln
 
-`kiln.yaml` builds the `Dockerfile`, routes `rien.cloud` to port `3100` with `MEDIABINDER_URL` to match, and declares the MySQL 8.4 database, named `mediabinder` with a `mediabinder` login. Creating an App from this repository in Kiln makes that database, or connects one already on its Relay, and sets the `DB_*` variables. Configure the service account and optional Resend sender in Hearth along with `BETTER_AUTH_SECRET`, `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET`. The rest of that section applies too, with `https://rien.cloud/api/auth/callback/google` as the redirect URI.
+`kiln.yaml` builds the `Dockerfile`, routes `rien.cloud` to port `3100` with `MEDIABINDER_URL` to match, and declares the MySQL 8.4 database, named `mediabinder` with a `mediabinder` login. Creating an App from this repository in Kiln makes that database, or connects one already on its Relay, and sets the `DB_*` variables. Configure the service account in Hearth along with `BETTER_AUTH_SECRET`, `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET`. The rest of that section applies too, with `https://rien.cloud/api/auth/callback/google` as the redirect URI.
+
+For notification email, save `RESEND_API_KEY` and `RESEND_FROM` in the App environment before deploying. Use a sender on a verified domain, such as `Library <notifications@example.org>`. Set `RESEND_REPLY_TO` to a single address if replies should go to a different mailbox. With the Kiln CLI, pipe the `NAME=value` lines to `kiln app env set <app-id> --file -`. Keep the key out of `kiln.yaml` and shell history. The next deployment passes these values to the web server and worker.
 
 ## Coolify: Dockerfile with separate MySQL
 

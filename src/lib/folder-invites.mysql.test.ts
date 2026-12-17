@@ -147,8 +147,13 @@ describeMysql("folder invitations", () => {
   })
   test("failed email retries with the same key without affecting viewer access", async () => {
     const { owner, viewer, invite } = await setup()
+    vi.stubEnv("RESEND_FROM", "Library <sender@example.org>")
+    vi.stubEnv("RESEND_REPLY_TO", "support@example.org")
+    vi.stubEnv("MEDIABINDER_URL", "https://library.example.org/")
     const keys: string[] = []
+    const messages: { text: string }[] = []
     network((_url, init) => {
+      messages.push(JSON.parse(String(init.body)))
       keys.push(new Headers(init.headers).get("Idempotency-Key")!)
       return new Response(null, { status: keys.length === 1 ? 503 : 200 })
     })
@@ -162,6 +167,16 @@ describeMysql("folder invitations", () => {
     await deliver()
     expect(keys[0]).toBeTruthy()
     expect(keys[1]).toEqual(keys[0])
+    expect(messages[0]).toMatchObject({
+      from: "Library <sender@example.org>",
+      reply_to: ["support@example.org"],
+      to: [viewer.email],
+    })
+    expect(messages[0].text.match(/https?:\/\/\S+/g)).toEqual([
+      "https://library.example.org/media",
+      "https://library.example.org/settings#notifications",
+    ])
+    expect(messages[1]).toEqual(messages[0])
     expect(await deliver()).toBe(0)
     await act(owner, "revoke-viewer", invite)
     await act(owner, "revoke-viewer", invite)
