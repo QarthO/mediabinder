@@ -3,6 +3,8 @@ import { afterEach, beforeEach, expect, test, vi } from "vite-plus/test"
 import { describeMysql, useTestDatabase } from "@/test/database"
 import {
   act,
+  rows,
+  syncDrive,
   execute,
   insertFolder,
   insertMedia,
@@ -13,6 +15,9 @@ import {
   stubLinkedDrive,
   stubSession,
 } from "@/test/fixtures"
+import { runAppEffect } from "@/effect/runtime.server"
+import { deliverPending } from "./notification-mail.server"
+import type { Inbox } from "./notification-types"
 import { Route } from "@/routes/api.media.$id"
 
 describeMysql("folder invitations", () => {
@@ -103,17 +108,109 @@ describeMysql("folder invitations", () => {
     ).toBe(400)
     expect((await library(viewer)).media).toEqual([])
   })
-  test("a failed delivery grants nothing, and unlinking cascades to successful grants", async () => {
+  const inbox = async (user: { id: string }, before?: number) =>
+    (await act(user, "notifications", { before })) as Inbox
+  const deliver = () => runAppEffect("test", deliverPending)
+  test("delivery is optional, private and independent of the grant, and unlinking clears stale links", async () => {
     const { owner, viewer, invite } = await setup()
-    network(() => new Response(null, { status: 503 }))
-    expect(await rejectedStatus(act(owner, "invite-viewer", invite))).toBe(400)
-    expect((await library(viewer)).media).toEqual([])
-    network(() => Response.json({ id: "accepted" }))
+    vi.stubEnv("RESEND_API_KEY", "")
     await act(owner, "invite-viewer", invite)
-    expect((await library(owner)).workspace.sources[0].viewers).toEqual([
-      viewer.email,
-    ])
+    expect((await library(viewer)).workspace.sources).toHaveLength(1)
+    const { items, unread } = await inbox(viewer)
+    expect(unread).toBe(1)
+    expect(items[0]).toMatchObject({
+      kind: "invited",
+      folderId: invite.folderId,
+    })
+    expect(await deliver()).toBe(0)
+    await act(owner, "update-notifications", {
+      operation: "dismiss",
+      id: items[0].id,
+    })
+    expect((await inbox(owner)).items).toEqual([])
+    expect((await inbox(viewer)).unread).toBe(1)
+    await act(viewer, "update-notifications", {
+      operation: "read",
+      id: items[0].id,
+    })
+    expect((await inbox(viewer)).unread).toBe(0)
+    await execute("UPDATE user SET emailVerified=FALSE WHERE id=?", [viewer.id])
+    await expect(inbox(viewer)).rejects.toMatchObject({
+      _tag: "AuthenticationError",
+    })
+    await execute("UPDATE user SET emailVerified=TRUE WHERE id=?", [viewer.id])
     await act(owner, "remove-source", invite)
     expect((await library(viewer)).workspace.sources).toEqual([])
+    expect((await inbox(viewer)).items).toMatchObject([
+      { kind: "removed", folderId: null },
+    ])
+  })
+  test("failed email retries with the same key without affecting viewer access", async () => {
+    const { owner, viewer, invite } = await setup()
+    const keys: string[] = []
+    network((_url, init) => {
+      keys.push(new Headers(init.headers).get("Idempotency-Key")!)
+      return new Response(null, { status: keys.length === 1 ? 503 : 200 })
+    })
+    await act(owner, "invite-viewer", invite)
+    await deliver()
+    expect((await library(viewer)).workspace.sources).toHaveLength(1)
+    expect(await deliver()).toBe(0)
+    await execute(
+      "UPDATE notification SET next_delivery=NOW(3) WHERE next_delivery IS NOT NULL"
+    )
+    await deliver()
+    expect(keys[0]).toBeTruthy()
+    expect(keys[1]).toEqual(keys[0])
+    expect(await deliver()).toBe(0)
+    await act(owner, "revoke-viewer", invite)
+    await act(owner, "revoke-viewer", invite)
+    expect((await inbox(viewer)).items).toMatchObject([{ kind: "removed" }])
+  })
+  test("a successful scan sends a single folder delta to owner and viewers, respecting separate channels", async () => {
+    const { owner, viewer, invite } = await setup()
+    let ids = ["initial"]
+    network(() =>
+      Response.json({
+        files: ids.map((id) => ({
+          id,
+          name: id + ".jpg",
+          mimeType: "image/jpeg",
+          createdTime: "2026-08-01T01:01:01Z",
+          parents: [invite.folderId],
+        })),
+      })
+    )
+    await act(viewer, "notification-preferences", {
+      kind: "invited",
+      inApp: false,
+      email: false,
+    })
+    await act(viewer, "notification-preferences", {
+      kind: "added",
+      inApp: true,
+      email: true,
+    })
+    await act(owner, "invite-viewer", invite)
+    await syncDrive(owner.id)
+    expect((await inbox(viewer)).items).toEqual([])
+    ids.push("second", "third")
+    await syncDrive(owner.id)
+    await syncDrive(owner.id)
+    for (const user of [owner, viewer])
+      expect((await inbox(user)).items).toMatchObject([
+        { kind: "added", count: 2, folderId: invite.folderId },
+      ])
+    expect(
+      await rows(
+        "SELECT recipient FROM notification WHERE next_delivery IS NOT NULL"
+      )
+    ).toEqual([{ recipient: viewer.email }])
+    await act(owner, "revoke-viewer", invite)
+    expect(
+      await rows(
+        "SELECT recipient FROM notification WHERE next_delivery IS NOT NULL AND kind='added'"
+      )
+    ).toEqual([])
   })
 })

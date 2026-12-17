@@ -1,3 +1,4 @@
+import { deliverPending } from "./notification-mail.server"
 import type { RowDataPacket } from "mysql2/promise"
 import { Cause, Clock, Effect, Metric } from "effect"
 import {
@@ -489,7 +490,12 @@ export const pass = Effect.gen(function* () {
             operation: "DriveWorker.checkCodecs",
           }).pipe(Effect.as(0))
         )
-        return revoked || renewing.length || syncing.length || checked > 0
+        const sent = yield* deliverPending
+        return sent ||
+          revoked ||
+          renewing.length ||
+          syncing.length ||
+          checked > 0
           ? ("worked" as const)
           : ("idle" as const)
       })
