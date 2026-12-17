@@ -117,7 +117,7 @@ button.nav-item:hover {
   font-weight: 500;
   color: var(--primary);
 }
-.sidebar button[aria-current="page"]::before {
+.sidebar .nav-item[aria-current="page"]::before {
   content: "";
   position: absolute;
   inset: 4px auto 4px 0;

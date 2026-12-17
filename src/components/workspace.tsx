@@ -85,7 +85,7 @@ import { defaultFilter } from "cmdk"
 import { Brand } from "./brand"
 import { AccountMenu } from "./account-menu"
 import { DriveSyncButton, DriveSyncMonitor } from "./drive-sync"
-import { MediaCensorContext, MediaCensorScaleContext } from "./thumbnail"
+import { MediaCensorContext } from "./thumbnail"
 const Detail = lazy(() =>
   import("./detail").then((module) => ({ default: module.Detail }))
 )
@@ -137,31 +137,27 @@ export function Workspace() {
       }
     >
       <MediaCensorContext value={preferences.censored}>
-        <MediaCensorScaleContext
-          value={censorBlurScale(preferences.censorStep)}
-        >
-          <WorkspaceContent
-            mediaCensored={preferences.censored}
-            onToggleCensor={() =>
-              savePreferences({
-                ...preferences,
-                censored: !preferences.censored,
-              })
-            }
-            censorStep={preferences.censorStep}
-            onPreviewCensorStep={(strength) =>
-              censorRoot.current?.style.setProperty(
-                "--censor-strength",
-                String(censorBlurScale(strength))
-              )
-            }
-            onCommitCensorStep={(censorStep) =>
-              savePreferences({ ...preferences, censorStep })
-            }
-            sorting={preferences.sorting}
-            setSorting={setSorting}
-          />
-        </MediaCensorScaleContext>
+        <WorkspaceContent
+          mediaCensored={preferences.censored}
+          onToggleCensor={() =>
+            savePreferences({
+              ...preferences,
+              censored: !preferences.censored,
+            })
+          }
+          censorStep={preferences.censorStep}
+          onPreviewCensorStep={(strength) =>
+            censorRoot.current?.style.setProperty(
+              "--censor-strength",
+              String(censorBlurScale(strength))
+            )
+          }
+          onCommitCensorStep={(censorStep) =>
+            savePreferences({ ...preferences, censorStep })
+          }
+          sorting={preferences.sorting}
+          setSorting={setSorting}
+        />
       </MediaCensorContext>
     </div>
   )
@@ -1059,6 +1055,10 @@ function WorkspaceContent({
       {selected && (
         <Suspense fallback={null}>
           <Detail
+            parentName={currentSet?.display_name ?? "Media"}
+            censorStep={censorStep}
+            onToggleCensor={onToggleCensor}
+            onCommitCensorStep={onCommitCensorStep}
             selected={selected}
             data={data}
             items={items}

@@ -1,3 +1,5 @@
+import { CensorControl } from "./censor-control"
+import { censorBlurScale } from "@/lib/workspace-preferences"
 import { allowed } from "@/lib/folder-access"
 import { SharedName, SharedSets } from "./shared-media"
 import { TagOptions } from "./tag-popover"
@@ -41,11 +43,7 @@ import { Button } from "./ui/button"
 import { Input } from "./ui/input"
 import { PostDialog } from "./post-dialog"
 import { CopiesSection } from "./copies"
-import {
-  Thumbnail,
-  MediaCensorContext,
-  MediaCensorScaleContext,
-} from "./thumbnail"
+import { Thumbnail, MediaCensorContext } from "./thumbnail"
 import { action } from "@/lib/api"
 import { bytes, dateValue, isoDate } from "@/lib/utils"
 import type { Library, Media, MediaSet, Post } from "@/lib/types"
@@ -164,12 +162,20 @@ function CachedPreviewImage(props: {
 type Selection = { id: string; kind: "media" | "set" }
 
 export function Detail({
+  parentName,
+  censorStep,
+  onToggleCensor,
+  onCommitCensorStep,
   selected,
   data,
   onClose,
   items,
   onSelect,
 }: {
+  parentName: string
+  censorStep: number
+  onToggleCensor: () => void
+  onCommitCensorStep: (step: number) => void
   selected: Selection
   data: Library
   onClose: () => void
@@ -179,7 +185,7 @@ export function Detail({
   const dialogRef = useRef<HTMLDivElement>(null)
   const editor = useRef<{ dirty: boolean }>(null)
   const [showDetails, setShowDetails] = useState(true)
-  const censorScale = useContext(MediaCensorScaleContext)
+  const censored = useContext(MediaCensorContext)
   const index =
     selected.kind === "media"
       ? items.findIndex((m) => m.id === selected.id)
@@ -226,7 +232,9 @@ export function Detail({
       <DialogContent
         ref={dialogRef}
         className="detail-dialog"
-        style={{ "--censor-strength": censorScale } as CSSProperties}
+        style={
+          { "--censor-strength": censorBlurScale(censorStep) } as CSSProperties
+        }
         showCloseButton={false}
         onOpenAutoFocus={(event) => {
           event.preventDefault()
@@ -266,7 +274,19 @@ export function Detail({
         <header className="detail-header">
           <Icon size={18} aria-hidden />
           <DialogHeader>
-            <DialogTitle>{item.display_name}</DialogTitle>
+            <DialogTitle>
+              {media && (
+                <>
+                  <span className="detail-parent" title={parentName}>
+                    {parentName}
+                  </span>
+                  <span className="detail-separator">/</span>
+                </>
+              )}
+              <span className="detail-name" title={item.display_name}>
+                {item.display_name}
+              </span>
+            </DialogTitle>
             <DialogDescription className="sr-only">
               {media
                 ? formatLabel(media.mime_type, media.video_codec)
@@ -277,6 +297,20 @@ export function Detail({
             <span className="detail-position" aria-live="polite">
               {index + 1} / {items.length}
             </span>
+          )}
+          {media && (
+            <CensorControl
+              censored={censored}
+              strength={censorStep}
+              onToggle={onToggleCensor}
+              onCommit={onCommitCensorStep}
+              onPreview={(step) =>
+                dialogRef.current?.style.setProperty(
+                  "--censor-strength",
+                  String(censorBlurScale(step))
+                )
+              }
+            />
           )}
           {media?.available && allowed(media, "download") && (
             <Tooltip>
@@ -378,6 +412,8 @@ function Preview({
 }) {
   const censorEnabled = useContext(MediaCensorContext)
   const [revealed, setRevealed] = useState(false)
+  // A one-time reveal must not survive turning blur off and back on.
+  if (!censorEnabled && revealed) setRevealed(false)
   const censored = censorEnabled && !revealed
   const [failed, setFailed] = useState(
     () =>

@@ -135,9 +135,27 @@
   margin: 0 6px;
 }
 .detail-header h2 {
+  display: flex;
+  gap: 0.55rem;
+  align-items: baseline;
+  font-weight: 600;
   color: var(--foreground);
   font-size: 0.9375rem;
   letter-spacing: -0.015em;
+}
+.detail-parent,
+.detail-separator {
+  color: var(--muted-foreground);
+  font-size: 0.8125rem;
+  font-weight: 400;
+  letter-spacing: normal;
+}
+.detail-parent {
+  max-width: 35%;
+  flex: none;
+}
+.detail-parent,
+.detail-name {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -511,4 +529,32 @@
 .copy-row:last-child {
   border-bottom: 0;
   padding-bottom: 0;
+}
+
+.detail-header .censor-control button {
+  height: 36px;
+}
+.detail-header .censor-control:not([data-censored]) button {
+  color: var(--muted-foreground);
+  border-color: transparent;
+  background: transparent;
+}
+.detail-header .censor-control:not([data-censored]):hover button {
+  background: var(--surface-raised);
+  color: var(--foreground);
+}
+@media (max-width: 560px) {
+  .detail-header:has(.detail-parent) {
+    flex-wrap: wrap;
+    row-gap: 5px;
+  }
+  .detail-header:has(.detail-parent) .dialog-header {
+    flex-basis: 100%;
+  }
+  .detail-header .detail-position {
+    margin: 0 auto 0 6px;
+  }
+  .detail-header .censor-control {
+    margin-left: auto;
+  }
 }
