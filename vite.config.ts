@@ -15,6 +15,10 @@ const reactScanShim = resolve(
 
 export default defineConfig(({ command, mode }) => {
   const sourceCommit = resolveBuildCommit()
+  // A rebuild of the same commit can ship different assets. Emit a static
+  // marker from the client build so update probes never touch MySQL.
+  const buildId =
+    command === "build" ? process.env.MEDIABINDER_BUILD_ID || sourceCommit : ""
   // Release builds report the same commit twice. Dev serve has no build.
   const buildCommit = command === "serve" ? "" : sourceCommit
   const reactScanEnabled =
@@ -25,6 +29,7 @@ export default defineConfig(({ command, mode }) => {
 
   return {
     define: {
+      "import.meta.env.VITE_MEDIABINDER_BUILD_ID": JSON.stringify(buildId),
       "import.meta.env.VITE_REACT_SCAN": JSON.stringify(reactScanEnabled),
       "import.meta.env.VITE_MEDIABINDER_BUILD_SHA": JSON.stringify(buildCommit),
       "import.meta.env.VITE_MEDIABINDER_SOURCE_SHA":
@@ -33,6 +38,18 @@ export default defineConfig(({ command, mode }) => {
     plugins: [
       // Dev-only; the plugin does nothing in production builds.
       devtools(),
+      {
+        name: "mediabinder-build-marker",
+        apply: "build",
+        generateBundle() {
+          if (this.environment.name === "client")
+            this.emitFile({
+              type: "asset",
+              fileName: "build.json",
+              source: JSON.stringify(buildId),
+            })
+        },
+      },
       tailwind(),
       tanstackStart({ router: { tmpDir: "./src/.tanstack/tmp" } }),
       react(),

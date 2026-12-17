@@ -165,6 +165,7 @@ function DisplayNameForm({ user }: Pick<Library, "user">) {
   return (
     <form
       className="settings-name"
+      data-unsaved={dirty || undefined}
       onSubmit={(event) => {
         event.preventDefault()
         if (dirty && value.trim() && !rename.isPending)
@@ -380,6 +381,7 @@ function FolderDiscovery({
       )}
       <form
         className="settings-link-row"
+        data-unsaved={!!folder || undefined}
         onSubmit={(event) => {
           event.preventDefault()
           save.mutate(folderIdFromInput(folder))
