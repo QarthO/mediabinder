@@ -1,3 +1,4 @@
+import { allowed } from "./folder-access"
 import { useEffect, useMemo, useState } from "react"
 import {
   queryOptions,
@@ -22,6 +23,7 @@ const previewKey = (media: Media) =>
 export function canPreview(media: Media) {
   return (
     media.available &&
+    allowed(media, "download") &&
     (PREVIEW_TYPES as readonly string[]).includes(media.mime_type) &&
     media.size > 0 &&
     media.size <= MAX_PREVIEW_BYTES
