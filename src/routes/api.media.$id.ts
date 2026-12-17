@@ -21,6 +21,11 @@ export const Route = createFileRoute("/api/media/$id")({
         // stored type would hide a client bug, and neither option may widen
         // what a file is served as.
         const as = query.get("as")
+        // Shared images use Google's rendered preview. Videos still need
+        // inline playback, but ordinary links and downloads need a grant.
+        const playback =
+          query.has("playback") &&
+          request.headers.get("sec-fetch-dest") === "video"
         const rendered = query.has("rendered")
         const program = Effect.gen(function* () {
           const session = yield* requireSession(request.headers)
@@ -36,9 +41,17 @@ export const Route = createFileRoute("/api/media/$id")({
             `SELECT m.drive_id,m.mime_type,m.available FROM media m
              WHERE m.catalog_id=? AND m.available=TRUE AND (m.user_id=? OR EXISTS(
                SELECT 1 FROM (${viewerRoots}) r JOIN media_source s USING(user_id,folder_id)
-               WHERE s.media_id=m.id AND s.user_id=m.user_id))
+               WHERE s.media_id=m.id AND s.user_id=m.user_id AND
+               (? OR (? AND m.mime_type LIKE 'video/%') OR JSON_CONTAINS(r.rights,'"download"'))))
              ORDER BY (m.user_id=?) DESC,m.uploaded_at DESC,m.id LIMIT 1`,
-            [params.id, session.user.id, session.user.id, session.user.id]
+            [
+              params.id,
+              session.user.id,
+              session.user.id,
+              thumbnail || rendered,
+              playback,
+              session.user.id,
+            ]
           )
           if (!media?.available)
             return new Response("File unavailable.", { status: 404 })

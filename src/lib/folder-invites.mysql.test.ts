@@ -168,6 +168,110 @@ describeMysql("folder invitations", () => {
     expect(await act(viewer, "folder-access", {})).toEqual([])
     expect(await rejectedStatus(act(viewer, "invite-viewer", target))).toBe(404)
   })
+  test("view, original download, rename and tag changes are independent and enforced per item", async () => {
+    const { owner, viewer, invite, media, get } = await setup()
+    network(() => new Response("media"))
+    signIn(viewer)
+    const outside = await insertMedia({ userId: owner.id })
+    const grant = (...rights: string[]) =>
+      act(owner, "update-access", {
+        ...invite,
+        rights,
+        canInvite: false,
+        canRemove: false,
+      })
+    await act(owner, "invite-viewer", { ...invite, rights: [] })
+    expect((await library(viewer)).media[0].rights).toEqual([])
+    expect((await get(media)).status).toBe(404)
+    const rename = { id: media, displayName: "Shared name" }
+    expect(await rejectedStatus(act(viewer, "rename-shared", rename))).toBe(404)
+    await grant("download", "rename", "createTags")
+    expect((await get(media)).status).toBe(200)
+    await act(viewer, "rename-shared", rename)
+    expect(
+      (await library(owner)).media.find((m) => m.id === media)?.display_name
+    ).toBe("Shared name")
+    expect(
+      await rejectedStatus(
+        act(viewer, "rename-shared", { ...rename, id: outside })
+      )
+    ).toBe(404)
+    const add = { ids: [media], tags: ["new"] }
+    await act(viewer, "add-tags", add)
+    expect(await rejectedStatus(act(viewer, "remove-tags", add))).toBe(404)
+    await grant("removeTags")
+    await act(viewer, "remove-tags", add)
+    expect(await rejectedStatus(act(viewer, "add-tags", add))).toBe(404)
+    await grant("addTags")
+    expect(
+      await rejectedStatus(
+        act(viewer, "add-tags", { ...add, tags: ["another"] })
+      )
+    ).toBe(404)
+    expect(
+      await rejectedStatus(
+        act(viewer, "add-tags", { ...add, ids: [media, outside] })
+      )
+    ).toBe(404)
+    expect((await library(viewer)).media[0].tags).toEqual([])
+    await act(viewer, "add-tags", add)
+    expect((await library(viewer)).media[0].tags).toEqual(["new"])
+    expect((await get(media)).status).toBe(404)
+    await act(owner, "revoke-viewer", invite)
+    expect(await rejectedStatus(act(viewer, "add-tags", add))).toBe(404)
+  })
+  test("shared set actions are restricted to sets in the same folder and cannot edit their private members", async () => {
+    const { owner, viewer, invite, media } = await setup()
+    const second = await insertMedia({
+      userId: owner.id,
+      folder: invite.folderId,
+    })
+    const outside = await insertMedia({ userId: owner.id })
+    const hidden = (await act(owner, "set-membership", {
+      id: outside,
+      displayName: "Private",
+    })) as { id: string }
+    const grant = (...rights: string[]) =>
+      act(owner, "update-access", {
+        ...invite,
+        rights,
+        canInvite: false,
+        canRemove: false,
+      })
+    await act(owner, "invite-viewer", { ...invite, rights: ["createSets"] })
+    const set = (await act(viewer, "edit-shared-set", {
+      id: media,
+      displayName: "Shared",
+    })) as { id: string }
+    const join = { id: second, setId: set.id, remove: false }
+    expect(await rejectedStatus(act(viewer, "edit-shared-set", join))).toBe(404)
+    await grant("addSets")
+    expect(await act(viewer, "shared-sets", { id: second })).toMatchObject([
+      { id: set.id, member: false },
+    ])
+    expect(
+      await rejectedStatus(
+        act(viewer, "edit-shared-set", { ...join, setId: hidden.id })
+      )
+    ).toBe(404)
+    await act(viewer, "edit-shared-set", join)
+    expect(
+      await rejectedStatus(
+        act(viewer, "edit-shared-set", { ...join, remove: true })
+      )
+    ).toBe(404)
+    await grant("removeSets")
+    await act(viewer, "edit-shared-set", { ...join, remove: true })
+    expect(await act(viewer, "shared-sets", { id: second })).toEqual([])
+    expect(
+      (await library(owner)).sets.find((s) => s.id === set.id)?.media_count
+    ).toBe(1)
+    expect(
+      await rejectedStatus(
+        act(viewer, "edit-shared-set", { ...join, id: outside, remove: true })
+      )
+    ).toBe(404)
+  })
   test("concurrent duplicate requests only grant one viewer and revoking does not restore mail quota", async () => {
     const { owner, viewer, invite } = await setup()
     network(() => Response.json({ id: "accepted" }))
