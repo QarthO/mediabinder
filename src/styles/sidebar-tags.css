@@ -77,11 +77,11 @@
   cursor: pointer;
   font-size: 0.8125rem;
 }
-.sidebar-tag-check input {
-  accent-color: var(--primary);
-  flex-shrink: 0;
+.sidebar-tag-check input:focus-visible + .tag-check {
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
 }
-.sidebar-tag-check span {
+.sidebar-tag-check span[title] {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;

@@ -1,3 +1,5 @@
+import { MembershipCheck } from "./membership-check"
+import { compactCount } from "@/lib/utils"
 import { useState } from "react"
 import { Search, Tags, X } from "lucide-react"
 
@@ -71,6 +73,7 @@ export function SidebarTags({
                 <div className="sidebar-tag-option" key={tag}>
                   <label className="sidebar-tag-check">
                     <input
+                      className="sr-only"
                       type="checkbox"
                       checked={selected.includes(tag)}
                       onChange={() =>
@@ -81,8 +84,11 @@ export function SidebarTags({
                         )
                       }
                     />
+                    <MembershipCheck checked={selected.includes(tag)} />
                     <span title={tag}>{tag}</span>
-                    <small>{counts[tag] ?? 0}</small>
+                    <small title={(counts[tag] ?? 0).toLocaleString()}>
+                      {compactCount(counts[tag] ?? 0)}
+                    </small>
                   </label>
                   {editableTags.has(tag) ? (
                     <input

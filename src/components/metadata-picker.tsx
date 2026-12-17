@@ -1,3 +1,4 @@
+import "@/styles/tag-picker.css"
 import {
   useEffect,
   useRef,
@@ -24,7 +25,6 @@ export function MetadataPicker({
   onOpenChange,
   trigger,
   tooltip,
-  variant,
   readOnly = false,
   title,
   media = [],
@@ -35,7 +35,6 @@ export function MetadataPicker({
   onOpenChange: (open: boolean) => void
   trigger: ReactElement
   tooltip?: string
-  variant?: "tags"
   readOnly?: boolean
   title: string
   media?: Media[]
@@ -89,15 +88,13 @@ export function MetadataPicker({
           <Popover.Portal>
             <Popover.Content
               className="tag-popover"
-              data-picker={variant}
+              data-picker={title.toLowerCase()}
               sideOffset={8}
               align={tooltip ? "end" : "start"}
               collisionPadding={12}
               aria-label={title}
             >
-              <h3 className={variant === "tags" ? "sr-only" : undefined}>
-                {title}
-              </h3>
+              <h3 className="sr-only">{title}</h3>
               {bulk && <SelectionAlbum media={media} />}
               {children}
             </Popover.Content>
@@ -112,7 +109,7 @@ export function MetadataPicker({
         <DialogContent
           ref={drawer}
           className="mobile-tag-drawer"
-          data-picker={variant}
+          data-picker={title.toLowerCase()}
           overlayClassName="mobile-tag-overlay"
           style={
             viewport
@@ -154,31 +151,6 @@ export function MetadataPicker({
         </DialogContent>
       )}
     </Dialog>
-  )
-}
-
-export function MembershipCheckbox({
-  checked,
-  label,
-}: {
-  checked: boolean | "mixed"
-  label: string
-}) {
-  const ref = useRef<HTMLInputElement>(null)
-  useEffect(() => {
-    if (ref.current) ref.current.indeterminate = checked === "mixed"
-  }, [checked])
-  return (
-    <input
-      ref={ref}
-      className="membership-checkbox"
-      type="checkbox"
-      checked={checked === true}
-      aria-checked={checked}
-      aria-label={label}
-      readOnly
-      tabIndex={-1}
-    />
   )
 }
 

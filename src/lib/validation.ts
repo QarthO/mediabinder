@@ -84,13 +84,25 @@ export const removeMediaTag = z.object({
   tag: z.string().trim().min(1).max(50),
 })
 
-export const addMediaSets = z.object({
-  ids: addMediaTags.shape.ids,
-  names: z
-    .array(setName)
-    .min(1, "Choose at least one set")
-    .max(200)
-    .transform((names) => [
-      ...new Map(names.map((name) => [name.toLowerCase(), name])).values(),
-    ]),
-})
+const setIds = z
+  .array(id)
+  .max(200)
+  .transform((ids) => [...new Set(ids)])
+  .optional()
+
+export const addMediaSets = z
+  .object({
+    addIds: setIds,
+    removeIds: setIds,
+    ids: addMediaTags.shape.ids,
+    names: z
+      .array(setName)
+      .max(200)
+      .transform((names) => [
+        ...new Map(names.map((name) => [name.toLowerCase(), name])).values(),
+      ]),
+  })
+  .refine(({ names, addIds = [], removeIds = [] }) => {
+    const count = names.length + addIds.length + removeIds.length
+    return count > 0 && count <= 200
+  }, "Choose between 1 and 200 sets")

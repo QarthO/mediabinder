@@ -598,23 +598,42 @@ const editActions = {
           WHERE sm.set_id=s.id AND m.user_id=? AND m.available=TRUE)`,
             [userId, userId]
           )
+          // Resolve the whole selection before editing. Removing the last
+          // accessible member can itself change which sets the user sees.
+          const add = new Set(value.addIds)
+          const remove = new Set(value.removeIds)
+          const accessible = new Set(visible.map((set) => set.id))
+          for (const setId of [...add, ...remove])
+            if (!accessible.has(setId))
+              return yield* new NotFoundError({ resource: "Set" })
           for (const name of value.names) {
             const matches = visible.filter(
               (set) => set.display_name.toLowerCase() === name.toLowerCase()
             )
             if (matches.length > 1)
               return yield* new ValidationError({
-                message: `Multiple sets named “${name}”. Choose one individually.`,
+                message: "Multiple sets match a name. Choose one individually.",
               })
             const setId = matches[0]?.id ?? randomUUID()
             if (!matches.length)
               yield* insertSet(session, userId, setId, name, [])
-            for (const target of value.ids)
-              yield* session.execute(
-                "INSERT IGNORE INTO catalog_set_member VALUES (?,?)",
-                [setId, target]
-              )
+            add.add(setId)
           }
+          for (const setId of remove) {
+            if (add.has(setId))
+              return yield* new ValidationError({
+                message: "A set cannot be both added and removed.",
+              })
+            yield* session.execute(
+              `DELETE FROM catalog_set_member WHERE set_id=? AND catalog_id IN (${value.ids.map(() => "?").join(",")})`,
+              [setId, ...value.ids]
+            )
+          }
+          for (const setId of add)
+            yield* session.execute(
+              `INSERT IGNORE INTO catalog_set_member (set_id,catalog_id) VALUES ${value.ids.map(() => "(?,?)").join(",")}`,
+              value.ids.flatMap((target) => [setId, target])
+            )
           for (const target of value.ids) yield* markCataloged(session, target)
           return { count: value.ids.length }
         })

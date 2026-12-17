@@ -5,6 +5,7 @@ import {
   act,
   count,
   insertMedia,
+  insertSet,
   library,
   newUser,
   rejectedStatus,
@@ -51,6 +52,38 @@ describeMysql("batch names", () => {
       "SELECT tags FROM catalog"
     ))
       expect(row.tags).toEqual(["one", "two"])
+  })
+
+  test("a staged set edit targets exact sets and rolls back inaccessible or conflicting changes", async () => {
+    const owner = newUser()
+    const ids = await twoItems(owner)
+    const keep = await insertSet(owner.id, [ids[0]], "Twin")
+    const add = await insertSet(owner.id, [], "Twin")
+    const remove = await insertSet(owner.id, ids, "Old")
+    const hidden = await insertSet(newUser().id, [], "Private")
+    const edit = { ids, addIds: [add], removeIds: [remove], names: ["New"] }
+    const memberships = async () =>
+      (await library(owner)).media.map((item) => item.set_ids.sort())
+    const before = await memberships()
+    expect(
+      await rejectedStatus(
+        act(owner, "add-sets", { ...edit, removeIds: [remove, hidden] })
+      )
+    ).toBe(404)
+    expect(
+      await rejectedStatus(
+        act(owner, "add-sets", { ...edit, names: ["New", "Old"] })
+      )
+    ).toBe(400)
+    expect(await memberships()).toEqual(before)
+    expect((await library(owner)).sets).toHaveLength(3)
+    await act(owner, "add-sets", edit)
+    const data = await library(owner)
+    const created = data.sets.find((set) => set.display_name === "New")!
+    for (const item of data.media)
+      expect(item.set_ids.sort()).toEqual(
+        [add, created.id, ...(item.id === ids[0] ? [keep] : [])].sort()
+      )
   })
 
   test("a mixed tag edit preserves unrelated tags and rolls back the whole selection on overflow", async () => {

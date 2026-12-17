@@ -33,7 +33,7 @@
   background: var(--accent);
   color: var(--primary);
 }
-.tag-popover[data-picker="tags"] {
+.tag-popover[data-picker] {
   width: 20rem;
   padding: 0;
   display: flex;
@@ -41,7 +41,7 @@
   max-height: var(--radix-popover-content-available-height);
   overflow: hidden;
 }
-.tag-popover[data-picker="tags"] > .picker-selection-summary {
+.tag-popover[data-picker] > .picker-selection-summary {
   padding: 10px;
   margin: 0;
 }
