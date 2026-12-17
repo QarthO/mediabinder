@@ -3,7 +3,7 @@ import { formatNameList } from "@/lib/name-list"
 import { useMobile } from "@/hooks/use-mobile"
 import { ChipOverflow } from "./chip-overflow"
 import { MediaSets } from "./media-sets"
-import { tagStyle } from "@/lib/tag-colors"
+import { tagStyle, sameTagColors } from "@/lib/tag-colors"
 import {
   DropdownMenu,
   DropdownMenuTrigger,
@@ -49,7 +49,7 @@ import { Tooltip, TooltipContent, TooltipTrigger } from "./ui/tooltip"
 import { Thumbnail } from "./thumbnail"
 import { CopyBadge } from "./copies"
 import { bytes } from "@/lib/utils"
-import { TagPopover } from "./tag-popover"
+import { TagOptions, TagPopover } from "./tag-popover"
 import { mediaDate } from "@/lib/media-date"
 import {
   createAppColumnHelper,
@@ -132,7 +132,6 @@ const mediaColumns = columnHelper.columns([
     cell: ({ row, table }) => (
       <MediaTags
         media={row.original}
-        allTags={table.options.meta!.allTags}
         colors={table.options.meta!.tagColors}
         compact
       />
@@ -179,7 +178,6 @@ export function useMediaTable(
   sorting: SortingState,
   onSortingChange: OnChangeFn<SortingState>,
   onOpen: (media: Media) => void,
-  allTags: string[],
   tagColors: Record<string, string>,
   sets: MediaSet[],
   selectionMode: boolean
@@ -235,7 +233,6 @@ export function useMediaTable(
       meta: {
         previewIntent,
         onOpen,
-        allTags,
         tagColors,
         sets,
         selectionMode,
@@ -256,10 +253,12 @@ export function useMediaTable(
 // selection changes, so this reads it for the `data-has-selection` marker.
 export function MediaStage({
   table,
+  allTags,
   selectionMode,
   children,
 }: {
   table: MediaTable
+  allTags: string[]
   selectionMode: boolean
   children: ReactNode
 }) {
@@ -274,7 +273,7 @@ export function MediaStage({
           data-selecting={selectionMode || undefined}
           data-has-selection={hasSelection || undefined}
         >
-          {children}
+          <TagOptions value={allTags}>{children}</TagOptions>
         </div>
       )}
     </Subscribe>
@@ -516,8 +515,11 @@ function sameRowProps(previous: MediaRowProps, next: MediaRowProps) {
     previous.index === next.index &&
     previous.start === next.start &&
     previous.measureElement === next.measureElement &&
-    sameStrings(previous.meta.allTags, next.meta.allTags) &&
-    previous.meta.tagColors === next.meta.tagColors &&
+    sameTagColors(
+      previous.row.original.tags,
+      previous.meta.tagColors,
+      next.meta.tagColors
+    ) &&
     previous.meta.sets === next.meta.sets
   )
 }
@@ -800,12 +802,10 @@ const MediaName = memo(function MediaName({
 export const MediaTags = memo(
   function MediaTags({
     media,
-    allTags,
     colors,
     compact = false,
   }: {
     media: Media
-    allTags: string[]
     colors: Record<string, string>
     compact?: boolean
   }) {
@@ -837,7 +837,6 @@ export const MediaTags = memo(
             media={media}
             ids={[media.id]}
             existing={media.tags}
-            allTags={allTags}
             label={`Add tags to ${media.display_name}`}
           />
         )}
@@ -862,19 +861,8 @@ export const MediaTags = memo(
     previous.media.read_only === next.media.read_only &&
     previous.media.mime_type === next.media.mime_type &&
     previous.media.tags === next.media.tags &&
-    sameStrings(previous.allTags, next.allTags) &&
-    previous.media.tags.every(
-      (tag) => previous.colors[tag] === next.colors[tag]
-    )
+    sameTagColors(previous.media.tags, previous.colors, next.colors)
 )
-
-function sameStrings(previous: string[], next: string[]) {
-  return (
-    previous === next ||
-    (previous.length === next.length &&
-      previous.every((value, index) => value === next[index]))
-  )
-}
 
 const MediaActions = memo(function MediaActions({
   media,
@@ -970,7 +958,6 @@ function MobileMetadata({
       media={media}
       ids={[media.id]}
       existing={media.tags}
-      allTags={meta.allTags}
       label={`Manage tags for ${media.display_name}`}
       iconOnly
     />
@@ -979,13 +966,7 @@ function MobileMetadata({
   )
 }
 
-export function MediaSelectionActions({
-  table,
-  allTags,
-}: {
-  table: MediaTable
-  allTags: string[]
-}) {
+export function MediaSelectionActions({ table }: { table: MediaTable }) {
   return (
     <Subscribe source={table.atoms.rowSelection}>
       {() => {
@@ -1009,7 +990,6 @@ export function MediaSelectionActions({
                 <TagPopover
                   ids={selected}
                   mediaItems={mediaItems}
-                  allTags={allTags}
                   label="Add tags to selected media"
                   bulk
                 />

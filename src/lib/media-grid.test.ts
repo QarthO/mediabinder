@@ -50,7 +50,6 @@ describe("MediaGrid", () => {
               selectionMode: false,
               onOpen: () => {},
               onSelect: () => {},
-              allTags: [],
               colors: {},
             }),
           })

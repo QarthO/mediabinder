@@ -1,3 +1,4 @@
+import { TagOptions } from "./tag-popover"
 import { MediaTags } from "./data-table"
 import { MediaSets } from "./media-sets"
 import {
@@ -589,11 +590,9 @@ function Editor({
           {media ? (
             <div className="field">
               <span>Tags</span>
-              <MediaTags
-                media={media}
-                allTags={Object.keys(data.tag_colors)}
-                colors={data.tag_colors}
-              />
+              <TagOptions value={Object.keys(data.tag_colors)}>
+                <MediaTags media={media} colors={data.tag_colors} />
+              </TagOptions>
             </div>
           ) : (
             <label className="field">

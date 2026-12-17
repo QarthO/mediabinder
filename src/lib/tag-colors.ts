@@ -3,6 +3,14 @@ export function tagStyle(color = "#7dd3fc"): CSSProperties {
   return { "--tag-color": color } as CSSProperties
 }
 
+export function sameTagColors(
+  tags: readonly string[],
+  previous: Record<string, string>,
+  next: Record<string, string>
+) {
+  return previous === next || tags.every((tag) => previous[tag] === next[tag])
+}
+
 // Saturated, widely spaced hues; reuse only after every color has been used.
 export const tagPalette = [
   "#ff5252",
