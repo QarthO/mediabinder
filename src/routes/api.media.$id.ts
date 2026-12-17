@@ -2,6 +2,7 @@ import { runAppEffect, runAppEffectUntraced } from "@/effect/runtime.server"
 import { createFileRoute } from "@tanstack/react-router"
 import { Effect } from "effect"
 import type { RowDataPacket } from "mysql2/promise"
+import { viewerRoots } from "@/lib/folder-invites.server"
 import { requireSession } from "@/lib/auth.server"
 import { Database } from "@/effect/database"
 import { errorResponse } from "@/lib/http-errors"
@@ -32,8 +33,12 @@ export const Route = createFileRoute("/api/media/$id")({
             } & RowDataPacket
           >(
             "media.lookup",
-            "SELECT drive_id,mime_type,available FROM media WHERE catalog_id=? AND user_id=? AND available=TRUE ORDER BY uploaded_at DESC,id LIMIT 1",
-            [params.id, session.user.id]
+            `SELECT m.drive_id,m.mime_type,m.available FROM media m
+             WHERE m.catalog_id=? AND m.available=TRUE AND (m.user_id=? OR EXISTS(
+               SELECT 1 FROM (${viewerRoots}) r JOIN media_source s USING(user_id,folder_id)
+               WHERE s.media_id=m.id AND s.user_id=m.user_id))
+             ORDER BY (m.user_id=?) DESC,m.uploaded_at DESC,m.id LIMIT 1`,
+            [params.id, session.user.id, session.user.id, session.user.id]
           )
           if (!media?.available)
             return new Response("File unavailable.", { status: 404 })

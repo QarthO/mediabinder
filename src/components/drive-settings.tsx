@@ -7,6 +7,14 @@ import { action } from "@/lib/api"
 import { folderIdFromInput } from "@/lib/validation"
 import { dateValue } from "@/lib/utils"
 import { Button } from "./ui/button"
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+  DialogTrigger,
+} from "./ui/dialog"
 import { ConfirmDialog } from "./ui/confirm-dialog"
 import { Input } from "./ui/input"
 import { DriveSyncButton, useDriveSyncBusy } from "./drive-sync"
@@ -18,7 +26,8 @@ export function DriveSettings({
   workspace: Library["workspace"]
 }) {
   const syncing = useDriveSyncBusy()
-  const sources = workspace.sources
+  const sources = workspace.sources.filter((s) => !s.read_only)
+  const shared = workspace.sources.filter((s) => s.read_only)
   return (
     <div className="settings-content">
       <section className="settings-card">
@@ -45,8 +54,26 @@ export function DriveSettings({
             {!sources.length && (
               <p className="settings-hint">No folders linked yet.</p>
             )}
-            <LinkedFolders sources={sources} syncing={syncing} />
+            <LinkedFolders
+              sources={sources}
+              syncing={syncing}
+              invitationsEnabled={workspace.invitations_enabled}
+            />
           </div>
+          {shared.length > 0 && (
+            <div className="settings-folders">
+              <h3>Shared with you</h3>
+              {shared.map((source) => (
+                <div key={source.folder_id} className="current-folder">
+                  <FolderOpen size={20} />
+                  <div>
+                    <strong>{source.folder_name}</strong>
+                    <small>View only · Synced by the owner</small>
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
         </div>
       </section>
     </div>
@@ -166,9 +193,11 @@ type Source = Library["workspace"]["sources"][number]
 // list and not the rest of the settings.
 const LinkedFolders = memo(function LinkedFolders({
   sources,
+  invitationsEnabled,
   syncing,
 }: {
   sources: Source[]
+  invitationsEnabled: boolean
   syncing: boolean
 }) {
   const [target, setTarget] = useState<Source | null>(null)
@@ -195,6 +224,9 @@ const LinkedFolders = memo(function LinkedFolders({
                       : "Not synced yet"}
                 </small>
               </div>
+              {!!source.verified && (
+                <FolderViewers source={source} enabled={invitationsEnabled} />
+              )}
               <button
                 className="icon-button"
                 aria-label={`Unlink ${source.folder_name}`}
@@ -239,3 +271,101 @@ const LinkedFolders = memo(function LinkedFolders({
     </>
   )
 })
+
+function FolderViewers({
+  source,
+  enabled,
+}: {
+  source: Source
+  enabled: boolean
+}) {
+  const client = useQueryClient()
+  const [email, setEmail] = useState("")
+  const update = useMutation({
+    mutationFn: ({ email, remove }: { email: string; remove: boolean }) =>
+      action(remove ? "revoke-viewer" : "invite-viewer", {
+        email,
+        folderId: source.folder_id,
+        requestId: crypto.randomUUID(),
+      }),
+    onSuccess: async (_, operation) => {
+      if (!operation.remove) setEmail("")
+      await client.invalidateQueries({ queryKey: ["library"] })
+      toast.success(
+        operation.remove ? "Viewer access removed" : "Invitation sent"
+      )
+    },
+    onError: (error) => toast.error(error.message),
+  })
+  return (
+    <Dialog
+      onOpenChange={() => {
+        setEmail("")
+      }}
+    >
+      <DialogTrigger asChild>
+        <Button variant="outline" size="sm">
+          Share{source.viewers?.length ? ` (${source.viewers.length})` : ""}
+        </Button>
+      </DialogTrigger>
+      <DialogContent>
+        <DialogHeader>
+          <DialogTitle className="break-words">
+            Share {source.folder_name}
+          </DialogTitle>
+          <DialogDescription>
+            Viewers can see and download media from this folder and its
+            subfolders. They can’t edit the library or invite others.
+          </DialogDescription>
+        </DialogHeader>
+        <form
+          className="flex flex-wrap gap-2"
+          onSubmit={(event) => {
+            event.preventDefault()
+            update.mutate({ email, remove: false })
+          }}
+        >
+          {!enabled && (
+            <p className="w-full text-sm text-muted-foreground">
+              Email invitations are unavailable until the administrator
+              configures Resend.
+            </p>
+          )}
+          <Input
+            className="min-w-40 flex-1"
+            type="email"
+            autoComplete="off"
+            maxLength={254}
+            placeholder="Google account email"
+            aria-label="Google account email"
+            value={email}
+            onChange={(event) => setEmail(event.target.value)}
+            disabled={!enabled || update.isPending}
+            required
+          />
+          <Button disabled={!enabled || !email.trim() || update.isPending}>
+            Send invite
+          </Button>
+        </form>
+        <div className="max-h-60 overflow-y-auto">
+          {source.viewers?.map((address) => (
+            <div
+              key={address}
+              className="flex items-center gap-2 border-t py-2 text-sm"
+            >
+              <span className="min-w-0 flex-1 break-all">{address}</span>
+              <Button
+                variant="ghost"
+                size="sm"
+                disabled={update.isPending}
+                onClick={() => update.mutate({ email: address, remove: true })}
+              >
+                Remove
+              </Button>
+            </div>
+          ))}
+        </div>
+      </DialogContent>
+    </Dialog>
+  )
+}
