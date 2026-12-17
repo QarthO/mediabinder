@@ -6,18 +6,16 @@ import { describeMysql, useTestDatabase } from "@/test/database"
 import {
   execute,
   insertFolder,
-  newUser,
+  insertUser,
   rows,
-  stubAccessToken,
-  stubGoogle,
+  stubLinkedDrive,
   syncDrive,
 } from "@/test/fixtures"
 import { runTracedAppEffect } from "@/effect/runtime.server"
 import { startSync, sync } from "./drive.server"
 import { status } from "./sync-progress.server"
 
-const startDriveSync = (userId: string, headers: Headers) =>
-  runTracedAppEffect(startSync(userId, headers))
+const startDriveSync = (userId: string) => runTracedAppEffect(startSync(userId))
 const syncStatus = (userId: string) => runTracedAppEffect(status(userId))
 
 const FOLDER = "application/vnd.google-apps.folder"
@@ -36,14 +34,13 @@ const files = (parent: string, count: number) =>
 // process died is reported as failed rather than running forever.
 describeMysql("sync progress", () => {
   useTestDatabase()
-  const google = stubGoogle()
-  stubAccessToken()
+  const google = stubLinkedDrive()
 
   const parentOf = (url: URL) =>
     /'([^']+)' in parents/.exec(url.searchParams.get("q") ?? "")![1]
 
   test("a manual sync runs in the background and reports its progress", async () => {
-    const user = newUser()
+    const user = await insertUser()
     const root = `${user.id}-root`
     const subfolders = Array.from({ length: 4 }, (_, i) => `${user.id}-sub${i}`)
     // 500 files over two pages of the root and four subfolders.
@@ -63,10 +60,10 @@ describeMysql("sync progress", () => {
     })
     await insertFolder(user.id, root, "Big")
 
-    const run = await startDriveSync(user.id, new Headers())
+    const run = await startDriveSync(user.id)
     expect(run).toMatchObject({ status: "running", origin: "manual" })
     // A second request joins the in-flight run instead of failing.
-    const joined = await startDriveSync(user.id, new Headers())
+    const joined = await startDriveSync(user.id)
     expect(joined?.run_id).toBe(run?.run_id)
 
     const phases = new Set<string>()
@@ -112,7 +109,7 @@ describeMysql("sync progress", () => {
     // What a web process shutting down does to a running sync: the fiber is
     // interrupted. The run row still says "running", and only the Drive lock
     // tells that nobody is running it any more.
-    const user = newUser()
+    const user = await insertUser()
     google(async () => {
       await sleep(30_000, undefined, { ref: false })
       return Response.json({ files: [] })
@@ -156,7 +153,9 @@ describeMysql("sync progress", () => {
 
   test("concurrent syncs finish even when they hold every pool connection", async () => {
     // The lock pool has eight connections, and each running sync holds one.
-    const users = Array.from({ length: 10 }, () => newUser())
+    const users = await Promise.all(
+      Array.from({ length: 10 }, () => insertUser())
+    )
     google(async (url) => {
       await sleep(300)
       return Response.json({ files: files(parentOf(url), 20) })

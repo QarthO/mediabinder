@@ -1,4 +1,5 @@
 export interface Media {
+  read_only?: boolean
   id: string
   display_name: string
   raw_name: string
@@ -61,8 +62,7 @@ export interface DriveSource {
   folder_id: string
   folder_name: string
   last_synced_at: string | null
-  // Shared-folder mode: MediaBinder added (and will remove) its own access.
-  shared_by_app?: boolean | number
+  verified?: boolean | number
 }
 export interface Library {
   tag_colors: Record<string, string>
@@ -71,16 +71,17 @@ export interface Library {
   posts: Post[]
   workspace: {
     sources: DriveSource[]
-    drive_access: {
-      mode: "shared-folder" | "full-drive"
-      // The address users share folders with (a Google Group or the service account).
-      share_address: string | null
-      picker: boolean
-    }
+    share_address: string
     webhook: { configured: boolean; active: number; error: string | null }
     last_synced_at: string | null
   }
-  user: { name: string; email: string; role: string; image: string | null }
+  user: {
+    id: string
+    name: string
+    email: string
+    role: string
+    image: string | null
+  }
 }
 export interface SyncRun {
   run_id: string

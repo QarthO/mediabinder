@@ -19,7 +19,7 @@ const countFallback = (kind: "mp4" | "rendered") =>
   Metric.update(Metric.withAttributes(fallbacks, { kind }), 1)
 
 const unavailable = () =>
-  new Response("Drive preview unavailable. Reconnect in settings and retry.", {
+  new Response("Drive preview unavailable. Check the folder share and retry.", {
     status: 502,
   })
 
@@ -34,7 +34,7 @@ export const stream = Effect.fn("Media.stream")(
     // keeps its stored one.
     options: { as?: "mp4" } = {}
   ) {
-    const token = yield* Drive.readToken(undefined, request.headers)
+    const token = yield* Drive.readToken()
     const headers: Record<string, string> = {
       Authorization: `Bearer ${token}`,
     }
@@ -66,7 +66,7 @@ export const stream = Effect.fn("Media.stream")(
         () => source.body?.cancel() ?? Promise.resolve()
       ).pipe(Effect.ignore)
       return new Response(
-        "Drive preview unavailable. Try reconnecting in settings.",
+        "Drive preview unavailable. Check the folder share and retry.",
         { status: upstream.status === 404 ? 404 : 502 }
       )
     }
@@ -96,8 +96,6 @@ export const stream = Effect.fn("Media.stream")(
     })
   },
   Effect.catch((error) =>
-    // A person who has to reconnect Google is an outcome, not a fault: log it
-    // at a warning and keep the error log for what nobody expected.
     (isExpectedAppError(error)
       ? Effect.logWarning("Drive media unavailable", { reason: error._tag })
       : Telemetry.logException(error, { operation: "Media.stream" })
@@ -108,7 +106,7 @@ export const stream = Effect.fn("Media.stream")(
 // A JPEG of an image the browser couldn't display, rendered by Google.
 export const render = Effect.fn("Media.render")(
   function* (request: Request, media: { drive_id: string }) {
-    const token = yield* Drive.readToken(undefined, request.headers)
+    const token = yield* Drive.readToken()
     yield* countFallback("rendered")
     const image = yield* renderImage(media.drive_id, token)
     const etag = image.etag

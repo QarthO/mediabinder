@@ -4,15 +4,10 @@ import { afterEach, describe, expect, it, vi } from "vite-plus/test"
 import {
   getFolder,
   parseServiceAccount,
-  pickerConfig,
   resetServiceAccountCache,
   serviceAccountToken,
-  shareAddress,
-  shareFolderWithApp,
   signAssertion,
-  waitForAppAccess,
 } from "./drive-access.server"
-import { DriveAccessError } from "@/effect/errors"
 
 const { privateKey, publicKey } = generateKeyPairSync("rsa", {
   modulusLength: 2048,
@@ -53,16 +48,6 @@ describe("Drive access", () => {
     ).toThrow(/not a valid service account/)
   })
 
-  it("needs both an API key and the project number for the picker", () => {
-    expect(pickerConfig({ GOOGLE_PICKER_API_KEY: "k" })).toBeNull()
-    expect(
-      pickerConfig({
-        GOOGLE_PICKER_API_KEY: "k",
-        GOOGLE_CLOUD_PROJECT_NUMBER: "123",
-      })
-    ).toEqual({ apiKey: "k", appId: "123" })
-  })
-
   it("signs assertions RS256 for read-only Drive access", () => {
     const sa = parseServiceAccount({ GOOGLE_SERVICE_ACCOUNT_KEY: json })!
     const [header, claims, signature] = signAssertion(sa, 1000).split(".")
@@ -101,92 +86,13 @@ describe("Drive access", () => {
     )
   })
 
-  it("shares a folder by adding the service account as a silent viewer", async () => {
-    process.env.GOOGLE_SERVICE_ACCOUNT_KEY = json
-    const fetch = fetchMock(async () => Response.json({ id: "perm-1" }))
-    expect(await run(shareFolderWithApp("user-token", "folder-1"))).toBe(
-      "perm-1"
-    )
-    const [url, init] = fetch.mock.calls[0] as [string, RequestInit]
-    const parsed = new URL(url)
-    expect(parsed.pathname).toBe("/drive/v3/files/folder-1/permissions")
-    expect(parsed.searchParams.get("sendNotificationEmail")).toBe("false")
-    expect(init.method).toBe("POST")
-    expect(JSON.parse(String(init.body))).toEqual({
-      type: "user",
-      role: "reader",
-      emailAddress: key.client_email,
-    })
-    expect(new Headers(init.headers).get("authorization")).toBe(
-      "Bearer user-token"
-    )
-  })
-
-  it("uses a configured Google Group as the share address", async () => {
-    process.env.GOOGLE_SERVICE_ACCOUNT_KEY = json
-    process.env.GOOGLE_DRIVE_SHARE_GROUP = " Sync@Rien.Cloud "
-    expect(shareAddress()).toBe("sync@rien.cloud")
-    const fetch = fetchMock(async () => Response.json({ id: "perm-2" }))
-    await run(shareFolderWithApp("user-token", "folder-1"))
-    const init = fetch.mock.calls[0][1] as RequestInit
-    expect(JSON.parse(String(init.body))).toEqual({
-      type: "group",
-      role: "reader",
-      emailAddress: "sync@rien.cloud",
-    })
-    delete process.env.GOOGLE_DRIVE_SHARE_GROUP
-    expect(shareAddress()).toBe(key.client_email)
-  })
-
-  it("maps Drive errors to actionable codes", async () => {
-    process.env.GOOGLE_SERVICE_ACCOUNT_KEY = json
-    const error = (status: number, reason: string) =>
-      Response.json({ error: { errors: [{ reason }] } }, { status })
-    for (const [response, code] of [
-      [error(403, "insufficientPermissions"), "scope"],
-      [error(403, "publishOutNotPermitted"), "not-allowed"],
-      [error(403, "appNotAuthorizedToChild"), "not-allowed"],
-      [error(404, "notFound"), "not-found"],
-      [error(500, "backendError"), "unavailable"],
-    ] as const) {
-      fetchMock(async () => response)
-      await expect(
-        run(shareFolderWithApp("user-token", "folder-1"))
-      ).rejects.toSatisfy(
-        (thrown) => thrown instanceof DriveAccessError && thrown.code === code
-      )
-      vi.restoreAllMocks()
-    }
-  })
-
-  it("retries waiting for access until the share propagates", async () => {
-    process.env.GOOGLE_SERVICE_ACCOUNT_KEY = json
-    let lookups = 0
-    fetchMock(async (url: string) => {
-      if (String(url).includes("oauth2"))
-        return Response.json({ access_token: "t" })
-      return ++lookups < 3
-        ? Response.json({ error: {} }, { status: 404 })
-        : Response.json({
-            id: "f",
-            name: "Folder",
-            mimeType: "application/vnd.google-apps.folder",
-            capabilities: { canListChildren: true },
-          })
-    })
-    const folder = await run(waitForAppAccess("f", 5, 1))
-    expect(folder.name).toBe("Folder")
-    expect(lookups).toBe(3)
-  })
-
   it("refuses a file that isn't a folder, in the words the person sees", async () => {
     process.env.GOOGLE_SERVICE_ACCOUNT_KEY = json
     fetchMock(async () =>
       Response.json({ id: "f", name: "Photo", mimeType: "image/jpeg" })
     )
     await expect(run(getFolder("token", "f"))).rejects.toMatchObject({
-      _tag: "ValidationError",
-      message: "Choose a Google Drive folder.",
+      _tag: "DriveAccessError",
     })
   })
 
@@ -194,7 +100,7 @@ describe("Drive access", () => {
     process.env.GOOGLE_SERVICE_ACCOUNT_KEY = json
     fetchMock(async () => Response.json({ error: {} }, { status: 404 }))
     const snapshot = await run(
-      shareFolderWithApp("token", "private-folder-id").pipe(
+      getFolder("token", "private-folder-id").pipe(
         Effect.ignore,
         Effect.andThen(Metric.snapshot)
       )
@@ -203,7 +109,7 @@ describe("Drive access", () => {
       (metric) => metric.id === "mediabinder.drive.api.requests"
     )
     expect(counted.map((metric) => metric.attributes)).toContainEqual({
-      operation: "permissions.create",
+      operation: "files.get",
       status_class: "4xx",
       unit: "{request}",
     })

@@ -7,7 +7,6 @@ import { Predicate } from "effect"
 // so they are answered but not reported.
 const EXPECTED_ERROR_TAGS: ReadonlySet<string> = new Set([
   "AuthenticationError",
-  "DriveReconnectError",
   "LockBusyError",
   "NotFoundError",
   "UnknownActionError",

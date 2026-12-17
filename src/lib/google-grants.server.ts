@@ -1,25 +1,15 @@
 import type { RowDataPacket } from "mysql2/promise"
 import { Effect, Option } from "effect"
 import { Database } from "@/effect/database"
-import * as Drive from "@/effect/drive-api.server"
+import { auth } from "./auth.server"
 import { DriveApiError } from "@/effect/errors"
-import { sharedFolderMode } from "./drive-access.server"
 
-const LEGACY_SCOPE = "https://www.googleapis.com/auth/drive.readonly"
+const LEGACY_SCOPE = "https://www.googleapis.com/auth/drive."
 
-// People who signed in before shared-folder mode granted MediaBinder full
-// read access to their Drive (drive.readonly). Google adds earlier grants to
-// every later sign-in (Better Auth always sends include_granted_scopes), so
-// their consent screen keeps listing that restricted scope with Google's
-// "unverified app" warning. Revoking the old grant once means their next
-// Google sign-in asks only for drive.file, with no warning.
-//
-// MediaBinder keeps working in the meantime: the service account reads their
-// shared folders. Only the folder picker needs their own Google token again,
-// and Settings asks them to reconnect when it does.
+// Google includes earlier grants on sign-in. Retire both obsolete grants
+// (drive.readonly and drive.file) once. These tokens are never used for Drive.
 export const revokeLegacy = Effect.fn("GoogleGrants.revokeLegacy")(
   function* () {
-    if (!sharedFolderMode()) return 0
     const database = yield* Database
     const accounts = yield* database.queryRows<
       { id: string; userId: string } & RowDataPacket
@@ -30,7 +20,7 @@ export const revokeLegacy = Effect.fn("GoogleGrants.revokeLegacy")(
     )
     let revoked = 0
     for (const account of accounts) {
-      yield* revokeGrant(account.userId).pipe(
+      yield* revokeGrant(account.userId, account.id).pipe(
         // Forget the revoked tokens so MediaBinder asks for a fresh sign-in
         // instead of using them.
         Effect.andThen(
@@ -50,7 +40,7 @@ export const revokeLegacy = Effect.fn("GoogleGrants.revokeLegacy")(
         // One account failing must not stop the others.
         Effect.catch((error) =>
           Effect.logWarning(
-            "Could not revoke an old full-Drive Google grant",
+            "Could not revoke an old Google Drive grant",
             error.message
           )
         )
@@ -61,9 +51,16 @@ export const revokeLegacy = Effect.fn("GoogleGrants.revokeLegacy")(
 )
 
 const revokeGrant = Effect.fn("GoogleGrants.revokeGrant")(function* (
-  userId: string
+  userId: string,
+  accountId: string
 ) {
-  const token = yield* Drive.token(undefined, userId).pipe(Effect.option)
+  const token = yield* Effect.tryPromise({
+    try: () => auth.api.getAccessToken({ body: { accountId, userId } }),
+    catch: (cause) => new DriveApiError({ operation: "revoke", cause }),
+  }).pipe(
+    Effect.map((result) => Option.fromNullishOr(result.accessToken)),
+    Effect.orElseSucceed(() => Option.none<string>())
+  )
   // No usable token: Google already dropped the grant (revoked, expired or
   // the user removed MediaBinder), so there is nothing left to revoke.
   if (Option.isNone(token)) return

@@ -54,9 +54,6 @@ export function driveOperation(method: string, path: string) {
 const OPERATIONS: Readonly<Record<string, string | undefined>> = {
   "GET files": "files.list",
   "GET files/{id}": "files.get",
-  "POST files": "files.create",
-  "POST files/{id}/permissions": "permissions.create",
-  "DELETE files/{id}/permissions/{id}": "permissions.delete",
   "GET changes": "changes.list",
   "GET changes/{id}": "changes.getStartPageToken",
   "POST changes/{id}": "changes.watch",

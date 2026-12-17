@@ -104,12 +104,7 @@ export class DriveApiError extends Schema.TaggedError<DriveApiError>()(
   }
 }
 
-/**
- * Google refused to share, read or create a folder for a reason the person can
- * act on. `code` says which: `scope` (reconnect Google), `not-allowed`,
- * `not-found`, or `unavailable` (Google answered with something else). The
- * message is a constant sentence written for the user.
- */
+/** A confirmed denial, distinct from a transient Drive API failure. */
 export class DriveAccessError extends Schema.TaggedError<DriveAccessError>()(
   "DriveAccessError",
   {
@@ -117,16 +112,3 @@ export class DriveAccessError extends Schema.TaggedError<DriveAccessError>()(
     message: Schema.String,
   }
 ) {}
-
-/**
- * The person's Google token is missing or unusable, so they have to reconnect
- * Google Drive in settings. Answered with the message below.
- */
-export class DriveReconnectError extends Schema.TaggedError<DriveReconnectError>()(
-  "DriveReconnectError",
-  { cause: Schema.optional(Schema.Defect()) }
-) {
-  override get message() {
-    return "Reconnect Google Drive in settings."
-  }
-}
