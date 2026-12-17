@@ -1,3 +1,4 @@
+import { mediaRights } from "./folder-access"
 import { randomUUID } from "node:crypto"
 import { afterEach, beforeEach, expect, test, vi } from "vite-plus/test"
 import { describeMysql, useTestDatabase } from "@/test/database"
@@ -269,6 +270,107 @@ describeMysql("folder invitations", () => {
     expect(
       await rejectedStatus(
         act(viewer, "edit-shared-set", { ...join, id: outside, remove: true })
+      )
+    ).toBe(404)
+  })
+  test("an admin can manage editors and viewers but cannot change owners or admins", async () => {
+    const { owner, viewer: admin, invite } = await setup()
+    const peer = await insertUser()
+    const editor = await insertUser()
+    const other = await insertUser()
+    const { folderId } = invite
+    const grant = {
+      folderId,
+      ownerId: owner.id,
+      canInvite: false,
+      canRemove: false,
+      rights: [],
+    }
+    await act(owner, "invite-viewer", {
+      ...grant,
+      email: admin.email,
+      canManage: true,
+    })
+    await act(owner, "invite-viewer", {
+      ...grant,
+      email: peer.email,
+      canManage: true,
+    })
+    expect(await act(admin, "folder-access", {})).toMatchObject([
+      { canManage: true, canInvite: true, canRemove: true, owner: false },
+    ])
+    expect((await library(admin)).media[0].rights).toEqual(mediaRights)
+    await act(admin, "invite-viewer", {
+      ...grant,
+      email: editor.email,
+      rights: mediaRights,
+    })
+    expect((await library(editor)).media[0].rights).toEqual(mediaRights)
+    expect(await act(editor, "folder-access", {})).toEqual([])
+    const target = { ...grant, email: editor.email }
+    await act(admin, "update-access", { ...target, rights: ["download"] })
+    expect((await library(editor)).media[0].rights).toEqual(["download"])
+    for (const email of [admin.email, peer.email, owner.email]) {
+      for (const operation of ["revoke-viewer", "update-access"]) {
+        expect([400, 404]).toContain(
+          await rejectedStatus(act(admin, operation, { ...grant, email }))
+        )
+      }
+    }
+    expect(
+      await rejectedStatus(
+        act(admin, "update-access", { ...target, canManage: true })
+      )
+    ).toBe(404)
+    expect(
+      await rejectedStatus(
+        act(admin, "invite-viewer", {
+          ...grant,
+          email: other.email,
+          canManage: true,
+        })
+      )
+    ).toBe(404)
+    await act(admin, "revoke-viewer", target)
+    expect((await library(editor)).media).toEqual([])
+    expect(await act(admin, "access-activity", {})).toEqual(
+      await act(owner, "access-activity", {})
+    )
+    await act(owner, "update-access", {
+      ...grant,
+      email: admin.email,
+      rights: mediaRights,
+    })
+    expect(await act(admin, "access-activity", {})).toEqual([])
+    expect(await rejectedStatus(act(admin, "invite-viewer", target))).toBe(404)
+  })
+
+  test("invitation permission implies catalog access without promoting an existing delegate", async () => {
+    const { owner, viewer, invite } = await setup()
+    const legacy = await insertUser()
+    await execute(
+      "INSERT INTO folder_invites(owner_id,folder_id,email,can_invite) VALUES (?,?,?,TRUE)",
+      [owner.id, invite.folderId, legacy.email]
+    )
+    await act(owner, "invite-viewer", {
+      ...invite,
+      canInvite: true,
+      rights: [],
+    })
+    expect((await library(viewer)).media[0].rights).toEqual(mediaRights)
+    expect((await library(legacy)).media[0].rights).toEqual(["download"])
+    expect(await act(viewer, "folder-access", {})).toMatchObject([
+      { canManage: false },
+    ])
+    expect(
+      await rejectedStatus(
+        act(viewer, "update-access", {
+          ...invite,
+          ownerId: owner.id,
+          email: legacy.email,
+          canInvite: false,
+          canRemove: false,
+        })
       )
     ).toBe(404)
   })

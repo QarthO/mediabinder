@@ -1,7 +1,8 @@
-import type {
-  FolderPermissions,
-  FolderAccess,
-  AccessEvent,
+import {
+  effectiveGrant,
+  type FolderPermissions,
+  type FolderAccess,
+  type AccessEvent,
 } from "./folder-access"
 import { Effect } from "effect"
 import type { RowDataPacket } from "mysql2/promise"
@@ -58,14 +59,15 @@ export const folderAccess = Effect.fn("Invitations.list")(function* (
       Omit<FolderAccess, "members"> & {
         rights: AccessEvent["rights"]
         email: string | null
+        manage: boolean
         invite: boolean
         removal: boolean
       }
   >(
     "invitations.list",
     `SELECT f.user_id AS ownerId,f.folder_id AS folderId,f.folder_name AS folderName,
-      actor.id=f.user_id AS owner, mine.can_invite AS canInvite,mine.can_remove AS canRemove,
-      i.email,i.rights,i.can_invite AS invite,i.can_remove AS removal ${scope}
+      actor.id=f.user_id AS owner, mine.can_manage AS canManage,mine.can_invite AS canInvite,mine.can_remove AS canRemove,
+      i.email,i.rights,i.can_manage AS manage,i.can_invite AS invite,i.can_remove AS removal ${scope}
       LEFT JOIN folder_invites i ON i.owner_id=f.user_id AND i.folder_id=f.folder_id
       WHERE ${authorized} ORDER BY f.folder_name,i.email`,
     [actorId]
@@ -81,6 +83,7 @@ export const folderAccess = Effect.fn("Invitations.list")(function* (
         folderName,
         ownerId,
         owner: !!row.owner,
+        canManage: !!(row.owner || row.canManage),
         canInvite: !!(row.owner || row.canInvite),
         canRemove: !!(row.owner || row.canRemove),
         members: [],
@@ -91,6 +94,7 @@ export const folderAccess = Effect.fn("Invitations.list")(function* (
       entry.members.push({
         email: row.email,
         rights: row.rights,
+        canManage: !!row.manage,
         canInvite: !!row.invite,
         canRemove: !!row.removal,
       })
@@ -104,16 +108,17 @@ export const accessActivity = Effect.fn("Invitations.activity")(function* (
   const db = yield* Database
   const rows = yield* db.queryRows<RowDataPacket & AccessEvent>(
     "invitations.activity",
-    `SELECT e.id,f.folder_name AS folderName,e.actor,e.email,e.rights,e.operation,e.can_invite AS canInvite,
+    `SELECT e.id,f.folder_name AS folderName,e.actor,e.email,e.rights,e.operation,e.can_manage AS canManage,e.can_invite AS canInvite,
       e.can_remove AS canRemove,e.created_at AS createdAt
-    FROM folder_access_event e JOIN drive_folder f ON f.user_id=e.owner_id AND f.folder_id=e.folder_id
-    JOIN user u ON u.id=f.user_id
-    WHERE e.owner_id=? AND u.emailVerified=TRUE AND f.verified=TRUE AND f.is_editor=FALSE
+    ${scope}
+    JOIN folder_access_event e ON f.user_id=e.owner_id AND f.folder_id=e.folder_id
+    WHERE ${authorized} AND (actor.id=f.user_id OR mine.can_manage)
     ORDER BY e.id DESC LIMIT 100`,
     [userId]
   )
   return rows.map((row) => ({
     ...row,
+    canManage: !!row.canManage,
     canInvite: !!row.canInvite,
     canRemove: !!row.canRemove,
   }))
@@ -150,9 +155,10 @@ export const changeAccess = Effect.fn("Invitations.changeAccess")(function* (
     ownerId = actorId,
     folderId,
     email,
-    canInvite = false,
-    canRemove = false,
-    rights = operation === "removed"
+    canInvite: invite = false,
+    canRemove: remove = false,
+    canManage = false,
+    rights: requested = operation === "removed"
       ? []
       : ownerId === actorId
         ? ["download"]
@@ -160,8 +166,14 @@ export const changeAccess = Effect.fn("Invitations.changeAccess")(function* (
   }: Target & Partial<FolderPermissions> & { rights?: AccessEvent["rights"] }
 ) {
   const db = yield* Database
+  const { canInvite, canRemove, rights } = effectiveGrant({
+    canInvite: invite,
+    canRemove: remove,
+    canManage,
+    rights: requested,
+  })
   const check = `SELECT actor.email AS actorEmail,owner.email AS ownerEmail,
-    actor.id=f.user_id AS isOwner,mine.can_invite AS canInvite,mine.can_remove AS canRemove
+    actor.id=f.user_id AS isOwner,mine.can_manage AS canManage,mine.can_invite AS canInvite,mine.can_remove AS canRemove
     ${scope} WHERE BINARY f.user_id=? AND BINARY f.folder_id=? AND ${authorized}`
   const params = [actorId, ownerId, folderId]
   type Access = RowDataPacket &
@@ -173,6 +185,7 @@ export const changeAccess = Effect.fn("Invitations.changeAccess")(function* (
   const allowed = (row: Access | undefined) =>
     row &&
     (row.isOwner ||
+      (row.canManage && !canManage) ||
       (operation === "removed"
         ? row.canRemove
         : operation === "invited" &&
@@ -205,9 +218,12 @@ export const changeAccess = Effect.fn("Invitations.changeAccess")(function* (
       const [existing] = yield* tx.queryRows<
         RowDataPacket & FolderPermissions & { rights: AccessEvent["rights"] }
       >(
-        "SELECT rights,can_invite AS canInvite,can_remove AS canRemove FROM folder_invites WHERE owner_id=? AND folder_id=? AND email=? FOR UPDATE",
+        "SELECT rights,can_manage AS canManage,can_invite AS canInvite,can_remove AS canRemove FROM folder_invites WHERE owner_id=? AND folder_id=? AND email=? FOR UPDATE",
         key
       )
+      // Check the target under the same lock as the actor. A stale editor
+      // cannot change or revoke an account promoted while Drive was checked.
+      if (!actor.isOwner && existing?.canManage) return yield* denied()
       if (operation === "invited") {
         if (existing)
           return yield* new ValidationError({
@@ -215,26 +231,28 @@ export const changeAccess = Effect.fn("Invitations.changeAccess")(function* (
           })
         yield* chargeInvite(tx, ownerId)
         yield* tx.execute(
-          "INSERT INTO folder_invites(owner_id,folder_id,email,can_invite,can_remove,rights) VALUES (?,?,?,?,?,?)",
-          [...key, canInvite, canRemove, JSON.stringify(rights)]
+          "INSERT INTO folder_invites(owner_id,folder_id,email,can_invite,can_remove,rights,can_manage) VALUES (?,?,?,?,?,?,?)",
+          [...key, canInvite, canRemove, JSON.stringify(rights), canManage]
         )
         yield* publish(tx, { kind: "invited", ownerId, folderId, email })
       } else if (operation === "changed") {
         if (!existing) return yield* denied()
         if (
+          !!existing.canManage === canManage &&
           !!existing.canInvite === canInvite &&
           !!existing.canRemove === canRemove &&
           JSON.stringify(existing.rights) === JSON.stringify(rights)
         )
           return { ok: true }
         yield* tx.execute(
-          "UPDATE folder_invites SET can_invite=?,can_remove=?,rights=? WHERE owner_id=? AND folder_id=? AND email=?",
-          [canInvite, canRemove, JSON.stringify(rights), ...key]
+          "UPDATE folder_invites SET can_invite=?,can_remove=?,rights=?,can_manage=? WHERE owner_id=? AND folder_id=? AND email=?",
+          [canInvite, canRemove, JSON.stringify(rights), canManage, ...key]
         )
       } else {
         if (!existing) return { ok: true }
         if (
           !actor.isOwner &&
+          !actor.canManage &&
           (existing.canInvite ||
             existing.canRemove ||
             existing.rights.some((r) => r !== "download"))
@@ -247,7 +265,7 @@ export const changeAccess = Effect.fn("Invitations.changeAccess")(function* (
         )
       }
       yield* tx.execute(
-        "INSERT INTO folder_access_event(owner_id,folder_id,actor,email,operation,can_invite,can_remove,rights) VALUES (?,?,?,?,?,?,?,?)",
+        "INSERT INTO folder_access_event(owner_id,folder_id,actor,email,operation,can_invite,can_remove,rights,can_manage) VALUES (?,?,?,?,?,?,?,?,?)",
         [
           ownerId,
           folderId,
@@ -257,6 +275,7 @@ export const changeAccess = Effect.fn("Invitations.changeAccess")(function* (
           canInvite,
           canRemove,
           JSON.stringify(rights),
+          canManage,
         ]
       )
       return { ok: true }

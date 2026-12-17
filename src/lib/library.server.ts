@@ -325,6 +325,7 @@ const permissions = viewer.extend({
       mediaRights.filter((right) => values.includes(right))
     )
     .optional(),
+  canManage: z.boolean().optional(),
   canInvite: z.boolean(),
   canRemove: z.boolean(),
 })
