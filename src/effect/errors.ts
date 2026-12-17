@@ -112,3 +112,9 @@ export class DriveAccessError extends Schema.TaggedError<DriveAccessError>()(
     message: Schema.String,
   }
 ) {}
+
+// Worker-only failure. Never surface an HTTP request or its credentials.
+export class NotificationDeliveryError extends Schema.TaggedError<NotificationDeliveryError>()(
+  "NotificationDeliveryError",
+  {}
+) {}

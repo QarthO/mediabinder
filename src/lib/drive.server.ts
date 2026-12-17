@@ -1,3 +1,4 @@
+import { publish } from "./notifications.server"
 import { Cause, Clock, Deferred, Effect, Exit, Metric } from "effect"
 import type { RowDataPacket } from "mysql2/promise"
 import { randomUUID } from "node:crypto"
@@ -301,6 +302,7 @@ const suspendRoot = Effect.fnUntraced(function* (
           "UPDATE drive_folder SET verified=FALSE WHERE user_id=? AND folder_id=?",
           [userId, id]
         )
+        yield* publish(tx, { kind: "removed", ownerId: userId, folderId: id })
         yield* tx.execute(
           "DELETE FROM folder_invites WHERE owner_id=? AND folder_id=?",
           [userId, id]
@@ -461,7 +463,7 @@ const reconcile = Effect.fn("Drive.reconcile")(function* (
     (tx) =>
       Effect.gen(function* () {
         const current = yield* tx.queryRows<RowDataPacket>(
-          "SELECT folder_id FROM drive_folder WHERE user_id = ? FOR UPDATE",
+          "SELECT folder_id,last_synced_at FROM drive_folder WHERE user_id = ? FOR UPDATE",
           [userId]
         )
         if (
@@ -475,6 +477,32 @@ const reconcile = Effect.fn("Drive.reconcile")(function* (
           "UPDATE media SET available = FALSE WHERE user_id = ?",
           [userId]
         )
+        // Compare each root with its last committed membership before replacing
+        // it. A first scan establishes the baseline, even for an empty folder.
+        const previous = yield* tx.queryRows<
+          RowDataPacket & { folder_id: string; drive_id: string }
+        >(
+          "SELECT s.folder_id,m.drive_id FROM media_source s JOIN media m ON m.id=s.media_id AND m.user_id=s.user_id WHERE s.user_id=?",
+          [userId]
+        )
+        const known = new Set(
+          previous.map((row) => row.folder_id + "\0" + row.drive_id)
+        )
+        for (const { folder_id: folderId, last_synced_at } of current) {
+          if (!last_synced_at) continue
+          const added = new Set(
+            (sourceFiles.get(folderId) ?? [])
+              .filter((file) => !known.has(folderId + "\0" + file.id))
+              .map((file) => file.id)
+          )
+          if (added.size)
+            yield* publish(tx, {
+              kind: "added",
+              ownerId: userId,
+              folderId,
+              count: added.size,
+            })
+        }
         yield* tx.execute("DELETE FROM media_source WHERE user_id=?", [userId])
         let saved = 0
         for (const file of files) {

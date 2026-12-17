@@ -19,6 +19,7 @@ import {
   withUserLock,
 } from "./catalog.server"
 import { invite, revoke, viewerRoots } from "./folder-invites.server"
+import * as Notifications from "./notifications.server"
 import * as DriveAccess from "./drive-access.server"
 import { list as listCopies } from "./copies.server"
 import { startSync } from "./drive.server"
@@ -264,9 +265,7 @@ export const load = Effect.fn("Library.load")(function* (
         ...shared.map((source) => ({ ...source, read_only: true })),
       ],
       share_address: DriveAccess.shareAddress(),
-      invitations_enabled: Boolean(
-        process.env.RESEND_API_KEY?.trim() && process.env.RESEND_FROM?.trim()
-      ),
+      invitations_enabled: true,
       webhook: {
         configured: Boolean(driveWebhookUrl()),
         active: watches[0]?.count ?? 0,
@@ -309,9 +308,32 @@ const editSources = Effect.fn("Library.editSources")(function* <
 const viewer = folder.extend({
   email: z.string().trim().toLowerCase().max(254).pipe(z.email()),
 })
+const noticeId = z.number().int().positive().max(4294967295)
 const sourceActions = {
+  notifications: mutation("notifications", {
+    input: z.object({ before: noticeId.optional() }),
+    run: ({ before }, { userId }) => Notifications.inbox(userId, before),
+  }),
+  "update-notifications": mutation("update-notifications", {
+    input: z.union([
+      z.object({
+        operation: z.enum(["read", "unread", "dismiss"]),
+        id: noticeId,
+      }),
+      z.object({ operation: z.enum(["read-all", "clear"]) }),
+    ]),
+    run: (value, { userId }) => Notifications.update(userId, value),
+  }),
+  "notification-preferences": mutation("notification-preferences", {
+    input: z.object({
+      kind: z.enum(["invited", "removed", "added"]),
+      inApp: z.boolean(),
+      email: z.boolean(),
+    }),
+    run: (value, { userId }) => Notifications.configure(userId, value),
+  }),
   "invite-viewer": mutation("invite-viewer", {
-    input: viewer.extend({ requestId: z.uuid() }),
+    input: viewer,
     run: (value, { userId }) => invite(userId, value),
   }),
   "revoke-viewer": mutation("revoke-viewer", {
@@ -362,6 +384,11 @@ const sourceActions = {
       Effect.gen(function* () {
         yield* editSources(userId, (session) =>
           Effect.gen(function* () {
+            yield* Notifications.publish(session, {
+              kind: "removed",
+              ownerId: userId,
+              folderId,
+            })
             yield* session.execute(
               "DELETE FROM drive_folder WHERE user_id=? AND folder_id=?",
               [userId, folderId]

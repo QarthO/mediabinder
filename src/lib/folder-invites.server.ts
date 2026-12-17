@@ -1,9 +1,8 @@
 import { Effect } from "effect"
-import { createHash } from "node:crypto"
 import type { RowDataPacket } from "mysql2/promise"
 import { Database } from "@/effect/database"
 import { NotFoundError, ValidationError } from "@/effect/errors"
-import { appUrl } from "./config"
+import { publish } from "./notifications.server"
 import { ownedFolder } from "./drive-access.server"
 
 // All viewer reads use this same predicate, including thumbnail cache hits.
@@ -14,63 +13,9 @@ export const viewerRoots = `SELECT f.user_id,f.folder_id,f.folder_name,f.last_sy
   JOIN drive_folder f ON f.user_id=i.owner_id AND f.folder_id=i.folder_id
   WHERE recipient.id=? AND recipient.emailVerified=TRUE AND f.verified=TRUE`
 
-const deliveryFailure = () =>
-  new ValidationError({
-    message: "Could not send the invitation. No access was granted.",
-  })
-
-const notify = Effect.fn("Invitations.notify")(function* (
-  ownerId: string,
-  folderId: string,
-  email: string,
-  requestId: string
-) {
-  const key = process.env.RESEND_API_KEY?.trim()
-  const from = process.env.RESEND_FROM?.trim()
-  if (!key || !from)
-    return yield* new ValidationError({
-      message: "Email invitations are not configured on this server.",
-    })
-  const id = createHash("sha256")
-    .update(JSON.stringify([ownerId, folderId, email, requestId]))
-    .digest("hex")
-  const text = `A folder has been shared with you in MediaBinder. Sign in with the Google account that received this email to view the media.\n\n${appUrl()}/media\n\nIf you weren't expecting this invitation, you can ignore this email.`
-  const response = yield* Effect.tryPromise({
-    try: (signal) =>
-      fetch("https://api.resend.com/emails", {
-        method: "POST",
-        redirect: "error",
-        signal: AbortSignal.any([signal, AbortSignal.timeout(8000)]),
-        headers: {
-          "Content-Type": "application/json",
-          Authorization: `Bearer ${key}`,
-          "Idempotency-Key": `folder-invite/${id}`,
-        },
-        body: JSON.stringify({
-          from,
-          to: [email],
-          subject: "A MediaBinder folder was shared with you",
-          text,
-        }),
-      }),
-    catch: deliveryFailure,
-  })
-  yield* Effect.tryPromise({
-    try: async () => {
-      await response.body?.cancel()
-    },
-    catch: deliveryFailure,
-  }).pipe(Effect.ignore)
-  if (!response.ok) return yield* deliveryFailure()
-})
-
 export const invite = Effect.fn("Invitations.invite")(function* (
   ownerId: string,
-  {
-    folderId,
-    email,
-    requestId,
-  }: { folderId: string; email: string; requestId: string }
+  { folderId, email }: { folderId: string; email: string }
 ) {
   const db = yield* Database
   const [owner] = yield* db.queryRows<RowDataPacket & { email: string }>(
@@ -85,8 +30,6 @@ export const invite = Effect.fn("Invitations.invite")(function* (
     })
   yield* ownedFolder(ownerId, folderId)
 
-  // Only publish a new grant after Resend accepts it. A concurrent unlink
-  // or revocation serializes on this root or its child grant.
   return yield* db.transaction("invitations.create", (tx) =>
     Effect.gen(function* () {
       const [root] = yield* tx.queryRows(
@@ -121,7 +64,7 @@ export const invite = Effect.fn("Invitations.invite")(function* (
         "INSERT INTO folder_invites(owner_id,folder_id,email) VALUES (?,?,?)",
         [ownerId, folderId, email]
       )
-      yield* notify(ownerId, folderId, email, requestId)
+      yield* publish(tx, { kind: "invited", ownerId, folderId, email })
       return { ok: true }
     })
   )
@@ -132,10 +75,14 @@ export const revoke = Effect.fn("Invitations.revoke")(function* (
   { folderId, email }: { folderId: string; email: string }
 ) {
   const db = yield* Database
-  yield* db.execute(
-    "invitations.revoke",
-    "DELETE FROM folder_invites WHERE owner_id=? AND BINARY folder_id=? AND email=?",
-    [ownerId, folderId, email]
+  yield* db.transaction("invitations.revoke", (tx) =>
+    Effect.gen(function* () {
+      yield* publish(tx, { kind: "removed", ownerId, folderId, email })
+      yield* tx.execute(
+        "DELETE FROM folder_invites WHERE owner_id=? AND BINARY folder_id=? AND email=?",
+        [ownerId, folderId, email]
+      )
+    })
   )
   return { ok: true }
 })
