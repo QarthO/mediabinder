@@ -65,6 +65,7 @@ export interface DriveSource {
   folder_name: string
   last_synced_at: string | null
   verified?: boolean | number
+  is_editor?: boolean | number
 }
 export interface Library {
   tag_colors: Record<string, string>

@@ -20,7 +20,7 @@ import {
   transaction,
   withUserLock,
 } from "./catalog.server"
-import { invite, revoke, viewerRoots } from "./folder-invites.server"
+import { invite, revoke, setEditor, viewerRoots } from "./folder-invites.server"
 import * as Notifications from "./notifications.server"
 import * as DriveAccess from "./drive-access.server"
 import { list as listCopies } from "./copies.server"
@@ -105,7 +105,7 @@ export const load = Effect.fn("Library.load")(function* (
       ),
       query<DriveSource>(
         "library.sources",
-        "SELECT folder_id,folder_name,last_synced_at,verified FROM drive_folder WHERE user_id=? ORDER BY folder_name",
+        "SELECT folder_id,folder_name,last_synced_at,verified,is_editor FROM drive_folder WHERE user_id=? ORDER BY folder_name",
         [user.id]
       ),
       query<{ set_id: string; catalog_id: string }>(
@@ -134,7 +134,7 @@ export const load = Effect.fn("Library.load")(function* (
       ),
       query<{ folder_id: string; email: string }>(
         "library.invites",
-        "SELECT folder_id,email FROM folder_invites WHERE owner_id=? ORDER BY email",
+        "SELECT i.folder_id,i.email FROM folder_invites i JOIN drive_folder f ON f.user_id=i.owner_id AND f.folder_id=i.folder_id WHERE i.owner_id=? AND f.verified=TRUE AND f.is_editor=FALSE ORDER BY i.email",
         [user.id]
       ),
       query<DriveSource>(
@@ -156,6 +156,7 @@ export const load = Effect.fn("Library.load")(function* (
     ],
     { concurrency: QUERY_POOL_SIZE }
   )
+  const localRoots = new Set(sources.map((s) => s.folder_id))
   const viewersByFolder = new Map<string, string[]>()
   for (const grant of grants) {
     const emails = viewersByFolder.get(grant.folder_id)
@@ -266,7 +267,9 @@ export const load = Effect.fn("Library.load")(function* (
           ...source,
           viewers: viewersByFolder.get(source.folder_id) ?? [],
         })),
-        ...shared.map((source) => ({ ...source, read_only: true })),
+        ...shared
+          .filter((s) => !localRoots.has(s.folder_id))
+          .map((source) => ({ ...source, read_only: true })),
       ],
       share_address: DriveAccess.shareAddress(),
       webhook: {
@@ -411,13 +414,14 @@ const sourceActions = {
     input: folder,
     run: ({ folderId }, { userId }) =>
       Effect.gen(function* () {
-        const source = yield* DriveAccess.ownedFolder(userId, folderId)
+        const source = yield* DriveAccess.linkableFolder(userId, folderId)
         yield* editSources(userId, (session) =>
           Effect.gen(function* () {
             yield* session.execute(
               "INSERT INTO drive_folder(user_id,folder_id,folder_name,verified) VALUES (?,?,?,TRUE) ON DUPLICATE KEY UPDATE folder_name=VALUES(folder_name),verified=TRUE",
               [userId, source.id, source.name]
             )
+            yield* setEditor(session, userId, source.id, source.editor)
           })
         )
         return { ok: true }

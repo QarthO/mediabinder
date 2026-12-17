@@ -1,4 +1,4 @@
-import { memo, useCallback, useState, useEffect } from "react"
+import { memo, useCallback, useState, useEffect, useRef } from "react"
 import {
   infiniteQueryOptions,
   type InfiniteData,
@@ -19,7 +19,7 @@ import {
   X,
 } from "lucide-react"
 import { Popover, Switch } from "radix-ui"
-import { toast } from "sonner"
+import { showAlert, toast } from "./ui/sonner"
 import { action, libraryQuery } from "@/lib/api"
 import type { Inbox, Notice, NoticeKind } from "@/lib/notification-types"
 import { Button } from "./ui/button"
@@ -39,6 +39,62 @@ const inbox = infiniteQueryOptions({
   retry: false,
 })
 const unreadCount = (data: InfiniteData<Inbox>) => data.pages[0].unread
+const recentNotices = (data: InfiniteData<Inbox>) => data.pages[0].items
+
+// Follow the bell's existing query. Opening the app, marking an old item
+// unread or clearing the inbox must never replay an alert.
+function NewNoticeAlerts({ closePanel }: { closePanel: () => void }) {
+  const { data: items } = useInfiniteQuery({ ...inbox, select: recentNotices })
+  const newest = useRef<number | null>(null)
+  const update = useNoticeUpdate()
+  const { openFolder } = useOpenFolder(update.mutate, closePanel)
+  const navigate = useNavigate()
+  useEffect(() => {
+    if (!items) return
+    const previous = newest.current
+    newest.current = Math.max(previous ?? 0, items[0]?.id ?? 0)
+    if (previous === null) return
+    const arrivals = items.filter((item) => item.id > previous && !item.read)
+    const item = arrivals[0]
+    if (!item) return
+    const openInbox = () => {
+      closePanel()
+      void navigate({ to: "/notifications", search: { folders: [] } })
+    }
+    if (arrivals.length > 1) {
+      showAlert({
+        kind: "info",
+        title: "New notifications",
+        description: "You have new activity in your folders.",
+        action: { label: "View inbox", run: openInbox },
+      })
+    } else if (item.kind === "invited") {
+      showAlert({
+        kind: item.kind,
+        title: "Folder invitation",
+        description: `You were invited to view “${item.folderName}”.`,
+        action: { label: "View invites", run: openInbox },
+      })
+    } else if (item.kind === "removed") {
+      showAlert({
+        kind: item.kind,
+        title: "Access removed",
+        description: `You no longer have access to “${item.folderName}”.`,
+        action: { label: "View inbox", run: openInbox },
+      })
+    } else {
+      showAlert({
+        kind: item.kind,
+        title: "New media",
+        description: `${item.count.toLocaleString()} ${item.count === 1 ? "item was" : "items were"} added to “${item.folderName}”.`,
+        action: item.folderId
+          ? { label: "View media", run: () => void openFolder(item) }
+          : { label: "View inbox", run: openInbox },
+      })
+    }
+  }, [items, navigate, openFolder, closePanel])
+  return null
+}
 const labels = {
   invited: "Folder invitations",
   removed: "Folder access removed",
@@ -77,6 +133,7 @@ export const NotificationBell = memo(function NotificationBell() {
   })
   return (
     <Popover.Root open={open} onOpenChange={setOpen}>
+      <NewNoticeAlerts closePanel={closePanel} />
       <Tooltip>
         <TooltipTrigger asChild>
           <Popover.Trigger asChild>
@@ -158,7 +215,11 @@ function useNoticeUpdate() {
   return useMutation({
     mutationFn: (input: Change) => action("update-notifications", input),
     onSuccess: () => client.invalidateQueries({ queryKey: inbox.queryKey }),
-    onError: () => toast.error("Could not update notifications. Try again."),
+    onError: () =>
+      toast.error(
+        "Could not update inbox",
+        "Check your connection and try again."
+      ),
   })
 }
 
@@ -301,6 +362,53 @@ function LoadingInbox({
   )
 }
 
+function useOpenFolder(
+  mutate: ReturnType<typeof useNoticeUpdate>["mutate"],
+  onNavigate?: () => void
+) {
+  const navigate = useNavigate()
+  const client = useQueryClient()
+  const [opening, setOpening] = useState(false)
+  const openFolder = useCallback(
+    async (item: Notice) => {
+      if (!item.folderId || opening) return
+      setOpening(true)
+      if (!item.read) mutate({ operation: "read", id: item.id })
+      try {
+        // The route validates folder filters against the library cache. The
+        // invitation may have arrived after the last library request.
+        const library = await client.fetchQuery({
+          ...libraryQuery,
+          staleTime: 0,
+        })
+        if (
+          !library.workspace.sources.some(
+            (source) => source.folder_id === item.folderId
+          )
+        ) {
+          void client.invalidateQueries({ queryKey: inbox.queryKey })
+          toast.error(
+            "Folder unavailable",
+            "You may no longer have access to this folder."
+          )
+          return
+        }
+        await navigate({ to: "/media", search: { folders: [item.folderId] } })
+        onNavigate?.()
+      } catch {
+        toast.error(
+          "Could not open folder",
+          "Check your connection and try again."
+        )
+      } finally {
+        setOpening(false)
+      }
+    },
+    [client, mutate, navigate, onNavigate, opening]
+  )
+  return { opening, openFolder }
+}
+
 const NoticeRow = memo(function NoticeRow({
   item,
   heading,
@@ -312,8 +420,7 @@ const NoticeRow = memo(function NoticeRow({
 }) {
   const Icon = icons[item.kind]
   const update = useNoticeUpdate()
-  const navigate = useNavigate()
-  const client = useQueryClient()
+  const { opening, openFolder } = useOpenFolder(update.mutate, onNavigate)
   const description =
     item.kind === "invited"
       ? "You were invited to view this folder"
@@ -332,32 +439,6 @@ const NoticeRow = memo(function NoticeRow({
     </>
   )
   const readLabel = item.read ? "Mark as unread" : "Mark as read"
-  const [opening, setOpening] = useState(false)
-  async function openFolder() {
-    if (!item.folderId || opening) return
-    setOpening(true)
-    if (!item.read) update.mutate({ operation: "read", id: item.id })
-    try {
-      // The route validates folder filters against the library cache. The
-      // invitation may have arrived after the last library request.
-      const library = await client.fetchQuery({ ...libraryQuery, staleTime: 0 })
-      if (
-        !library.workspace.sources.some(
-          (source) => source.folder_id === item.folderId
-        )
-      ) {
-        void client.invalidateQueries({ queryKey: inbox.queryKey })
-        toast.error("This folder is no longer available.")
-        return
-      }
-      await navigate({ to: "/media", search: { folders: [item.folderId] } })
-      onNavigate?.()
-    } catch {
-      toast.error("Could not open this folder. Try again.")
-    } finally {
-      setOpening(false)
-    }
-  }
   return (
     <>
       {heading && <h3 className="notice-day">{heading}</h3>}
@@ -366,7 +447,7 @@ const NoticeRow = memo(function NoticeRow({
           <button
             type="button"
             className="notice-target"
-            onClick={openFolder}
+            onClick={() => void openFolder(item)}
             disabled={opening}
           >
             {message}
@@ -518,7 +599,10 @@ const PreferenceRow = memo(function PreferenceRow({
       )
     },
     onError: () =>
-      toast.error("Could not save notification preferences. Try again."),
+      toast.error(
+        "Could not save preferences",
+        "Your notification settings haven’t changed. Try again."
+      ),
   })
   const values = change.isPending ? change.variables.next : { ...current, push }
   return (

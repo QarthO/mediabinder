@@ -15,7 +15,8 @@ import type { AppServices } from "@/effect/runtime.server"
 import { isExpectedAppError } from "@/observability/error-policy"
 import * as Telemetry from "@/telemetry"
 import { resolve, transaction, withUserLock } from "./catalog.server"
-import { getFolder, verifyRoot } from "./drive-access.server"
+import { setEditor } from "./folder-invites.server"
+import { getFolder, rootVerifier } from "./drive-access.server"
 import { developmentBypassEnabled } from "./config"
 import { developmentUser } from "./development-bypass"
 import {
@@ -119,7 +120,7 @@ export const sync = Effect.fn("Drive.sync")(function* (
     return yield* withUserLock(userId, (session) =>
       Effect.gen(function* () {
         const sources = yield* session.queryRows<RowDataPacket>(
-          "SELECT folder_id FROM drive_folder WHERE user_id = ?",
+          "SELECT folder_id,is_editor FROM drive_folder WHERE user_id = ?",
           [userId]
         )
         if (!sources.length)
@@ -140,12 +141,39 @@ export const sync = Effect.fn("Drive.sync")(function* (
           )
           const email: string | undefined = user?.email
           const verified: string[] = []
-          for (const id of folderIds) {
-            const allowed = yield* checkRoot(token, userId, id, email).pipe(
-              Effect.catchTag("DriveAccessError", () => Effect.succeed(false))
+          const verify = email ? yield* rootVerifier(token, email) : undefined
+          const checkRoot = Effect.fnUntraced(function* (id: string) {
+            if (!verify) return null
+            // Only the configured development fixture bypasses role verification.
+            if (
+              developmentBypassEnabled() &&
+              userId === developmentUser.id &&
+              id === process.env.MEDIABINDER_DEV_FOLDER_ID?.trim()
+            ) {
+              const folder = yield* getFolder(token, id)
+              return folder.capabilities?.canListChildren
+                ? { editor: false }
+                : null
+            }
+            return yield* verify(id)
+          })
+          for (const source of sources) {
+            const id = source.folder_id as string
+            const root = yield* checkRoot(id).pipe(
+              Effect.catchTag("DriveAccessError", () => Effect.succeed(null))
             )
-            if (allowed) verified.push(id)
-            else yield* suspendRoot(session, userId, id)
+            if (!root) {
+              yield* suspendRoot(session, userId, id)
+              continue
+            }
+            if (!!source.is_editor !== root.editor) {
+              // Revoke old invitations even if a later scan fails.
+              yield* transaction(
+                (tx) => setEditor(tx, userId, id, root.editor),
+                session
+              )
+            }
+            verified.push(id)
           }
           if (!email || !verified.length) return yield* unopenable()
           const scan = yield* scanFolders(email, token, verified, run.report)
@@ -263,29 +291,8 @@ const unopenable = () =>
   new DriveAccessError({
     code: "not-allowed",
     message:
-      "Google Drive couldn't verify folder ownership. Share the folder directly with the sync address, then sync again.",
+      "Check that you own or can edit the folder and that it’s shared with the sync address.",
   })
-
-// Only the configured development fixture may bypass ownership. Production
-// users, including the workspace owner, always need a verified email match.
-const checkRoot = Effect.fnUntraced(function* (
-  token: string,
-  userId: string,
-  id: string,
-  email: string | undefined
-) {
-  if (!email) return false
-  if (
-    developmentBypassEnabled() &&
-    userId === developmentUser.id &&
-    id === process.env.MEDIABINDER_DEV_FOLDER_ID?.trim()
-  ) {
-    const folder = yield* getFolder(token, id)
-    return folder.capabilities?.canListChildren === true
-  }
-  yield* verifyRoot(token, id, email)
-  return true
-})
 
 // A confirmed refusal closes access even if another root later fails to
 // scan. Keep the source and curation for recovery, but never resurrect

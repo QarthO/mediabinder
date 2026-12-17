@@ -9,7 +9,7 @@ import {
   UserRoundPlus,
   Users,
 } from "lucide-react"
-import { toast } from "sonner"
+import { toast } from "./ui/sonner"
 import { accountHeaders, announceAccount } from "@/lib/account-context"
 import {
   changeBrowserAccount,
@@ -95,9 +95,15 @@ function useBrowserAccounts(enabled: boolean) {
         return
       }
       await accounts.refetch()
-      toast.success("Signed out of this account")
+      toast.success(
+        "Signed out of this account",
+        "Other accounts on this device stay signed in."
+      )
     } catch {
-      toast.error("Could not update your accounts. Try again.")
+      toast.error(
+        "Could not update accounts",
+        "Check your connection and try again."
+      )
       void accounts.refetch()
     }
     setBusy(false)

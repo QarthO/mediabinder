@@ -90,38 +90,3 @@ h3 {
 .type-label {
   font-size: 0.8125rem;
 }
-
-.notifications[data-sonner-toaster][data-sonner-theme] {
-  --normal-bg: var(--surface-raised);
-  --normal-border: var(--input);
-  --normal-text: var(--foreground);
-  --border-radius: 0;
-  font-family: var(--font-sans);
-}
-.notifications [data-sonner-toast][data-styled="true"] {
-  gap: 10px;
-  padding: 12px 14px;
-  font-size: 0.8125rem;
-  box-shadow: 0 6px 24px #0006;
-}
-.notifications [data-sonner-toast][data-styled="true"] [data-description] {
-  color: var(--muted-foreground);
-}
-.notifications [data-sonner-toast][data-styled="true"] [data-close-button] {
-  position: static;
-  transform: none;
-  order: 1;
-  width: 26px;
-  height: 26px;
-  flex-shrink: 0;
-  border: 0;
-  border-radius: 0;
-  background: transparent;
-  color: var(--muted-foreground);
-}
-.notifications [data-sonner-toast][data-styled="true"] [data-button] {
-  border-radius: 0;
-  background: var(--primary);
-  color: var(--primary-foreground);
-  font-size: 0.75rem;
-}

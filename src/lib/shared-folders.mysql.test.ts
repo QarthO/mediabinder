@@ -8,13 +8,14 @@ import {
   insertFolder,
   insertMedia,
   execute,
+  library,
   insertUser,
   rows,
   stubAccessToken,
   stubGoogle,
   syncDrive,
 } from "@/test/fixtures"
-import { resetServiceAccountCache } from "./drive-access.server"
+import { resetServiceAccountCache, shareAddress } from "./drive-access.server"
 import { revokeLegacy } from "./google-grants.server"
 
 const FOLDER = "application/vnd.google-apps.folder"
@@ -53,7 +54,7 @@ describeMysql("shared folders", () => {
     resetServiceAccountCache()
   })
 
-  function drive(answer: (call: Call) => Response) {
+  function drive(answer: (call: Call) => Response | Promise<Response>) {
     const calls: Call[] = []
     const revocations: string[] = []
     google((url, init) => {
@@ -80,6 +81,8 @@ describeMysql("shared folders", () => {
     const mine = folder("my-shared-folder", user.email.toUpperCase())
     drive(({ url, token }) => {
       if (token !== "sa-token") return denied(401, "invalid")
+      if (url.searchParams.get("q")?.includes(`'${user.email}' in writers`))
+        return Response.json({ files: [] })
       if (url.searchParams.get("pageToken"))
         return Response.json({ files: [mine] })
       return Response.json({
@@ -123,18 +126,20 @@ describeMysql("shared folders", () => {
       await rows("SELECT verified FROM drive_folder WHERE user_id=?", [user.id])
     ).toEqual([{ verified: 1 }])
   })
-  test("only the verified Google owner can link a directly shared root", async () => {
+  test("an unrelated or unverified Google identity cannot link a directly shared root", async () => {
     const user = await insertUser()
     const id = `${user.id}-owned`
     const link = () => act(user, "source", { folderId: id })
     const answer = (email: string, inherited = false) =>
-      drive(() =>
-        Response.json({
-          ...folder(id, email),
-          ...(inherited
-            ? { parents: ["parent"], sharedWithMeTime: undefined }
-            : {}),
-        })
+      drive(({ url }) =>
+        url.pathname.endsWith("/files")
+          ? Response.json({ files: [] })
+          : Response.json({
+              ...folder(id, email),
+              ...(inherited
+                ? { parents: ["parent"], sharedWithMeTime: undefined }
+                : {}),
+            })
       )
     answer("someone@example.com")
     await expect(link()).rejects.toMatchObject({ _tag: "DriveAccessError" })
@@ -154,6 +159,229 @@ describeMysql("shared folders", () => {
     ).toEqual([{ folder_id: id, verified: 1 }])
   })
 
+  test("a visible Drive permission verifies an editor omitted from writer search and rejects stale search hits", async () => {
+    const account = await insertUser()
+    const id = "direct-editor"
+    const grant = {
+      type: "user",
+      role: "writer",
+      emailAddress: account.email.toUpperCase(),
+    }
+    let permission: typeof grant & {
+      deleted?: boolean
+      expirationTime?: string
+    } = grant
+    let foundBySearch = false
+    drive(({ url }) => {
+      const root = {
+        ...folder(id, "owner@example.com"),
+        permissions: [
+          permission,
+          { type: "group", role: "writer", emailAddress: shareAddress() },
+        ],
+      }
+      if (url.pathname.endsWith("/" + id)) return Response.json(root)
+      const searching = url.searchParams
+        .get("q")
+        ?.includes(`'${account.email}' in writers`)
+      return Response.json({ files: searching && !foundBySearch ? [] : [root] })
+    })
+    const link = () => act(account, "source", { folderId: id })
+    expect(await act(account, "folders", {})).toEqual([{ id, name: id }])
+    await link()
+    expect((await library(account)).workspace.sources).toMatchObject([
+      { is_editor: 1 },
+    ])
+    foundBySearch = true
+    for (permission of [
+      { ...grant, role: "reader" },
+      { ...grant, role: "commenter" },
+      { ...grant, type: "group" },
+      { ...grant, deleted: true },
+      { ...grant, expirationTime: "2000-01-01T00:00:00Z" },
+    ]) {
+      expect(await act(account, "folders", {})).toEqual([])
+      await expect(link()).rejects.toMatchObject({ _tag: "DriveAccessError" })
+    }
+  })
+
+  test("only a matching writer grant allows an editor to link and sync, never to manage invitations", async () => {
+    const editor = await insertUser()
+    const viewer = await insertUser()
+    const root = {
+      ...folder("edited-folder", "owner@example.org"),
+      sharedWithMeTime: undefined,
+    }
+    const invite = {
+      folderId: root.id,
+      email: viewer.email,
+      requestId: randomUUID(),
+    }
+    let writer = true
+    let partial = false
+    drive(({ url }) => {
+      if (url.pathname.endsWith("/" + root.id)) return Response.json(root)
+      const q = url.searchParams.get("q") ?? ""
+      if (
+        q.includes(`'${editor.email}' in writers`) &&
+        q.includes(`'${shareAddress()}' in writers`)
+      ) {
+        return Response.json({
+          files: writer
+            ? [root]
+            : [folder("other-folder", "owner@example.org")],
+          incompleteSearch: partial,
+        })
+      }
+      if (q.includes(`'${root.id}' in parents`))
+        return Response.json({
+          files: [
+            {
+              id: "image",
+              name: "one.jpg",
+              mimeType: "image/jpeg",
+              createdTime: "2026-09-01T00:00:00Z",
+              parents: [root.id],
+            },
+          ],
+        })
+      return Response.json({ files: [] })
+    })
+    expect(await act(editor, "folders", {})).toEqual([
+      { id: root.id, name: root.name },
+    ])
+    await act(editor, "source", { folderId: root.id })
+    await syncDrive(editor.id)
+    const synced = await library(editor)
+    expect(synced.workspace.sources).toMatchObject([
+      { is_editor: 1, verified: 1 },
+    ])
+    expect(synced.media).toHaveLength(1)
+    for (const action of ["invite-viewer", "revoke-viewer"])
+      await expect(act(editor, action, invite)).rejects.toMatchObject({
+        _tag: "NotFoundError",
+      })
+    expect((await library(viewer)).media).toEqual([])
+    writer = false
+    partial = true
+    await expect(syncDrive(editor.id)).rejects.toMatchObject({
+      _tag: "DriveApiError",
+    })
+    expect((await library(editor)).media).toHaveLength(1)
+    partial = false
+    await expect(syncDrive(editor.id)).rejects.toMatchObject({
+      _tag: "DriveAccessError",
+    })
+    expect((await library(editor)).media).toEqual([])
+    await expect(
+      act(editor, "source", { folderId: root.id })
+    ).rejects.toMatchObject({ _tag: "DriveAccessError" })
+  })
+
+  test("a viewer with independent editor access can link the same folder and later own it", async () => {
+    const owner = await insertUser()
+    const editor = await insertUser()
+    const id = "editor-overlap"
+    await insertFolder(owner.id, id)
+    await execute(
+      "INSERT INTO folder_invites(owner_id,folder_id,email) VALUES (?,?,?)",
+      [owner.id, id, editor.email]
+    )
+    expect((await library(editor)).workspace.sources).toMatchObject([
+      { read_only: true },
+    ])
+    let root = folder(id, owner.email)
+    drive(({ url }) => {
+      if (url.pathname.endsWith("/" + id)) return Response.json(root)
+      const writer = url.searchParams
+        .get("q")
+        ?.includes(`'${editor.email}' in writers`)
+      return Response.json({ files: writer ? [root] : [] })
+    })
+    await act(editor, "source", { folderId: id })
+    expect((await library(editor)).workspace.sources).toMatchObject([
+      { is_editor: 1, verified: 1 },
+    ])
+    root = folder(id, editor.email)
+    await syncDrive(editor.id)
+    expect((await library(editor)).workspace.sources).toMatchObject([
+      { is_editor: 0, verified: 1 },
+    ])
+    await act(editor, "invite-viewer", {
+      folderId: id,
+      email: "friend@example.org",
+      requestId: randomUUID(),
+    })
+    expect((await library(editor)).workspace.sources[0].viewers).toEqual([
+      "friend@example.org",
+    ])
+  })
+
+  test("a stale ownership check cannot grant access after a concurrent sync recorded an editor", async () => {
+    const account = await insertUser()
+    const id = "stale-role"
+    await insertFolder(account.id, id)
+    const root = folder(id, "another@example.org")
+    let transferred = false
+    drive(async ({ url }) => {
+      if (!transferred) {
+        // Complete the role change before Drive returns the older response.
+        transferred = true
+        await syncDrive(account.id)
+        return Response.json(folder(id, account.email))
+      }
+      if (url.pathname.endsWith("/" + id)) return Response.json(root)
+      const writer = url.searchParams
+        .get("q")
+        ?.includes(`'${account.email}' in writers`)
+      return Response.json({ files: writer ? [root] : [] })
+    })
+    const grant = act(account, "invite-viewer", {
+      folderId: id,
+      email: "friend@example.org",
+      requestId: randomUUID(),
+    })
+    await expect(grant).rejects.toMatchObject({ _tag: "NotFoundError" })
+    expect(await rows("SELECT * FROM folder_invites")).toEqual([])
+  })
+
+  test.each(["sync", "relink"])(
+    "an owner who becomes an editor loses viewer grants on %s",
+    async (operation) => {
+      const original = await insertUser()
+      const viewer = await insertUser()
+      const id = "transferred-root"
+      await insertFolder(original.id, id)
+      await execute(
+        "INSERT INTO folder_invites(owner_id,folder_id,email) VALUES (?,?,?)",
+        [original.id, id, viewer.email]
+      )
+      expect((await library(viewer)).workspace.sources).toHaveLength(1)
+      const root = folder(id, "new-owner@example.org")
+      drive(({ url }) => {
+        if (url.pathname.endsWith("/" + id)) return Response.json(root)
+        if (
+          url.searchParams.get("q")?.includes(`'${original.email}' in writers`)
+        )
+          return Response.json({ files: [root] })
+        return denied(503, "backendError")
+      })
+      if (operation === "sync") {
+        // An unrelated failure later in the scan must not roll back the revocation.
+        await expect(syncDrive(original.id)).rejects.toMatchObject({
+          _tag: "DriveApiError",
+        })
+      } else {
+        await act(original, "source", { folderId: id })
+      }
+      expect((await library(original)).workspace.sources).toMatchObject([
+        { verified: 1, is_editor: 1, viewers: [] },
+      ])
+      expect((await library(viewer)).workspace.sources).toEqual([])
+      expect(await rows("SELECT * FROM folder_invites")).toEqual([])
+    }
+  )
+
   test.each([
     "removed",
     "denied",
@@ -172,7 +400,8 @@ describeMysql("shared folders", () => {
         "INSERT INTO folder_invites(owner_id,folder_id,email) VALUES (?,?,?)",
         [user.id, id, "viewer@example.com"]
       )
-      drive(() => {
+      drive(({ url }) => {
+        if (url.pathname.endsWith("/files")) return Response.json({ files: [] })
         if (reason === "denied")
           return denied(403, "insufficientFilePermissions")
         if (reason === "removed") return denied(404, "notFound")

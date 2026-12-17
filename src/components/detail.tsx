@@ -26,7 +26,7 @@ import {
   AlertCircle,
   X,
 } from "lucide-react"
-import { toast } from "sonner"
+import { showAlert, toast } from "./ui/sonner"
 import {
   Dialog,
   DialogContent,
@@ -201,7 +201,10 @@ export function Detail({
     if (!items[next] || next === index) return
     if (editor.current?.dirty) {
       setShowDetails(true)
-      toast.info("Save your changes before moving to another item", {
+      showAlert({
+        kind: "warning",
+        title: "Unsaved changes",
+        description: "Save your changes before moving to another item.",
         id: "media-navigation-draft",
       })
       return
@@ -526,17 +529,17 @@ function Editor({
       }),
     onSuccess: async () => {
       await client.invalidateQueries({ queryKey: ["library"] })
-      toast.success("Changes saved")
+      toast.success("Changes saved", "Your media library is up to date.")
     },
-    onError: (e) => toast.error(e.message),
+    onError: (e) => toast.error("Could not save changes", e.message),
   })
   const remove = useMutation({
     mutationFn: (id: string) => action("delete-post", { id }),
     onSuccess: async () => {
       await client.invalidateQueries({ queryKey: ["library"] })
-      toast.success("Post link removed")
+      toast.success("Post link removed", "The media stays in your library.")
     },
-    onError: (e) => toast.error(e.message),
+    onError: (e) => toast.error("Could not remove post", e.message),
   })
   const deleteSet = useMutation({
     mutationFn: () => action("delete-set", { id: selected.id }),
@@ -544,9 +547,12 @@ function Editor({
       await client.invalidateQueries({ queryKey: ["library"] })
       onClose()
       await router.invalidate()
-      toast.success("Set deleted")
+      toast.success(
+        "Set deleted",
+        "The media in this set stays in your library."
+      )
     },
-    onError: (e) => toast.error(e.message),
+    onError: (e) => toast.error("Could not delete set", e.message),
   })
   const dirty =
     name !== item.display_name ||

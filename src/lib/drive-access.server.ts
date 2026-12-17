@@ -1,6 +1,6 @@
 import { createSign } from "node:crypto"
 import { readFileSync } from "node:fs"
-import { Cache, Duration, Effect, Exit, Result, Schema } from "effect"
+import { Cache, Clock, Duration, Effect, Exit, Result, Schema } from "effect"
 import { HttpClientRequest } from "effect/http"
 import {
   DRIVE_API,
@@ -143,7 +143,7 @@ const unavailable = () =>
   new DriveAccessError({
     code: "not-allowed",
     message:
-      "Google Drive could not verify this folder. Share it directly with the sync address and sign in as its owner.",
+      "Share the folder with the sync address and sign in as a Drive owner or editor.",
   })
 
 const permissionRefusal = Schema.is(
@@ -204,12 +204,23 @@ const Folder = Schema.Struct({
       Schema.Struct({ emailAddress: Schema.optionalKey(Schema.String) })
     )
   ),
+  permissions: Schema.optionalKey(
+    Schema.Array(
+      Schema.Struct({
+        type: Schema.String,
+        role: Schema.String,
+        emailAddress: Schema.optionalKey(Schema.String),
+        deleted: Schema.optionalKey(Schema.Boolean),
+        expirationTime: Schema.optionalKey(Schema.String),
+      })
+    )
+  ),
   capabilities: Schema.optionalKey(
     Schema.Struct({ canListChildren: Schema.optionalKey(Schema.Boolean) })
   ),
 })
 const fields =
-  "id,name,mimeType,trashed,parents,sharedWithMeTime,owners(emailAddress),capabilities(canListChildren)"
+  "id,name,mimeType,trashed,parents,sharedWithMeTime,owners(emailAddress),capabilities(canListChildren),permissions(type,role,emailAddress,deleted,expirationTime)"
 const FolderPage = Schema.Struct({
   files: Schema.Array(Folder),
   nextPageToken: Schema.optionalKey(Schema.String),
@@ -230,30 +241,57 @@ export const getFolder = Effect.fnUntraced(function* (
   return folder
 })
 
-// A Viewer cannot call permissions.list. Drive reports individual shares
-// in sharedWithMeTime. For a group share without that timestamp, search
-// for the configured group as an explicit reader. Ignore descendants
-// with a visible parent, which could have inherited the group's access.
+// Folder capabilities describe the sync account, never the signed-in user.
+// A Viewer may not see the permissions list. Ask Drive for the verified
+// user's writer grants separately from the sync group's read or write grant.
 const quote = (value: string) =>
   value.replaceAll("\\", "\\\\").replaceAll("'", "\\'")
+const visibleRoot = (folder: typeof Folder.Type) =>
+  folder.mimeType === FOLDER_MIME &&
+  !folder.trashed &&
+  folder.capabilities?.canListChildren === true &&
+  folder.owners?.length === 1 &&
+  !!folder.owners[0].emailAddress &&
+  (!!folder.sharedWithMeTime || !folder.parents?.length)
+
+// Drive can omit an explicit editor from a writers search even when
+// files.get returns their grant. Prefer the ACL when Drive exposes it.
+// Never treat a group, the sync identity or a deleted grant as the user.
+function writerGrant(folder: typeof Folder.Type, email: string, now: number) {
+  return folder.permissions?.some(
+    (grant) =>
+      grant.type === "user" &&
+      grant.role === "writer" &&
+      !grant.deleted &&
+      grant.emailAddress?.toLowerCase() === email &&
+      (grant.expirationTime === undefined ||
+        Date.parse(grant.expirationTime) > now)
+  )
+}
+
 const findRoots = Effect.fnUntraced(function* (
   token: string,
   email: string,
-  purpose: "discovery" | "registration" = "discovery"
+  purpose: "discovery" | "writers" | "registration"
 ) {
-  // A direct share to an unrelated service identity may be linkable after
-  // login, but only the configured sync address permits a new registration.
-  const reader = "'" + quote(shareAddress()) + "' in readers"
+  // Registration requires an explicit grant to the configured sync address.
+  const group = quote(shareAddress())
+  const direct = `'${group}' in readers or '${group}' in writers`
   const shares =
-    purpose === "registration" ? reader : "(sharedWithMe or " + reader + ")"
-  const folders: { id: string; name: string }[] = []
+    purpose === "registration" ? direct : "sharedWithMe or " + direct
+  const filter =
+    purpose === "discovery"
+      ? ""
+      : `'${quote(email)}' in ${purpose === "writers" ? "writers" : "owners"} and `
+  const now = yield* Clock.currentTimeMillis
+  const folders = new Map<string, string>()
   let next = ""
   do {
     const page: typeof FolderPage.Type = yield* read(
       token,
       "files",
       {
-        q: `trashed = false and mimeType = '${FOLDER_MIME}' and '${quote(email)}' in owners and ${shares}`,
+        q: `trashed = false and mimeType = '${FOLDER_MIME}' and ${filter}(${shares})`,
         fields: `nextPageToken,incompleteSearch,files(${fields})`,
         pageSize: "1000",
         ...(next ? { pageToken: next } : {}),
@@ -263,40 +301,52 @@ const findRoots = Effect.fnUntraced(function* (
     if (page.incompleteSearch)
       return yield* new DriveApiError({ operation: "files.list" })
     for (const folder of page.files) {
-      if (
-        folder.mimeType === FOLDER_MIME &&
-        !folder.trashed &&
-        matchesOwner(folder, email) &&
-        (folder.sharedWithMeTime || !folder.parents?.length)
-      )
-        folders.push({ id: folder.id, name: folder.name })
+      if (!visibleRoot(folder)) continue
+      const owner = folder.owners?.[0].emailAddress?.toLowerCase() === email
+      const writer = writerGrant(folder, email, now)
+      const eligible =
+        purpose === "registration"
+          ? owner
+          : purpose === "writers"
+            ? !owner && writer !== false
+            : owner || writer
+      if (eligible) folders.set(folder.id, folder.name)
     }
-    if (purpose === "registration" && folders.length) break
+    if (purpose === "registration" && folders.size) break
     next = page.nextPageToken ?? ""
   } while (next)
   return folders
 })
-const matchesOwner = (folder: typeof Folder.Type, email: string) =>
-  folder.capabilities?.canListChildren === true &&
-  folder.owners?.length === 1 &&
-  folder.owners[0].emailAddress?.toLowerCase() === email.toLowerCase()
 
-// Sync already holds the user's Drive lock and looks up the verified email
-// on that connection, avoiding a second pool checkout during concurrent scans.
-export const verifyRoot = Effect.fnUntraced(function* (
+// Limit each kind of paginated lookup to once per sync. Never reuse a
+// writer grant between users or scans. Direct owners need no search.
+export const rootVerifier = Effect.fnUntraced(function* (
   token: string,
-  id: string,
   email: string
 ) {
-  const folder = yield* getFolder(token, id)
-  if (!matchesOwner(folder, email)) return yield* unavailable()
-  if (
-    !folder.sharedWithMeTime &&
-    (folder.parents?.length ||
-      !(yield* findRoots(token, email)).some((root) => root.id === id))
-  )
-    return yield* unavailable()
-  return { id: folder.id, name: folder.name }
+  const address = email.toLowerCase()
+  const shared = yield* Effect.cached(findRoots(token, address, "discovery"))
+  const edited = yield* Effect.cached(findRoots(token, address, "writers"))
+  return Effect.fnUntraced(function* (id: string) {
+    const folder = yield* getFolder(token, id)
+    if (!visibleRoot(folder)) return yield* unavailable()
+    const editor = folder.owners?.[0].emailAddress?.toLowerCase() !== address
+    if (editor) {
+      const writer = writerGrant(
+        folder,
+        address,
+        yield* Clock.currentTimeMillis
+      )
+      if (writer === false) return yield* unavailable()
+      if (writer === undefined) {
+        if (!(yield* edited).has(id)) return yield* unavailable()
+        return { id, name: folder.name, editor }
+      }
+    }
+    if (!folder.sharedWithMeTime && !(yield* shared).has(id))
+      return yield* unavailable()
+    return { id, name: folder.name, editor }
+  })
 })
 
 const verifiedEmail = Effect.fnUntraced(function* (userId: string) {
@@ -313,21 +363,30 @@ const verifiedEmail = Effect.fnUntraced(function* (userId: string) {
   return user.email
 })
 
-export const ownedFolder = Effect.fn("DriveAccess.ownedFolder")(function* (
-  userId: string,
-  folderId: string
-) {
-  const email = yield* verifiedEmail(userId)
-  const token = yield* serviceAccountToken()
-  return yield* verifyRoot(token, folderId, email)
-})
+export const linkableFolder = Effect.fn("DriveAccess.linkableFolder")(
+  function* (userId: string, folderId: string) {
+    const email = yield* verifiedEmail(userId)
+    const token = yield* serviceAccountToken()
+    const verify = yield* rootVerifier(token, email)
+    return yield* verify(folderId)
+  }
+)
 
 export const discoverFolders = Effect.fn("DriveAccess.discoverFolders")(
   function* (userId: string) {
     const email = yield* verifiedEmail(userId)
     const token = yield* serviceAccountToken()
-    const folders = yield* findRoots(token, email)
-    return folders.sort((a, b) => a.name.localeCompare(b.name))
+    const [shared, edited] = yield* Effect.all(
+      [
+        findRoots(token, email.toLowerCase(), "discovery"),
+        findRoots(token, email.toLowerCase(), "writers"),
+      ],
+      { concurrency: 2 }
+    )
+    return Array.from(new Map([...shared, ...edited]), ([id, name]) => ({
+      id,
+      name,
+    })).sort((a, b) => a.name.localeCompare(b.name))
   }
 )
 
@@ -339,5 +398,5 @@ export const ownsSyncShare = Effect.fn("DriveAccess.ownsSyncShare")(function* (
   if (!serviceAccount()) return false
   const token = yield* serviceAccountToken()
   const roots = yield* findRoots(token, email.toLowerCase(), "registration")
-  return roots.length > 0
+  return roots.size > 0
 })

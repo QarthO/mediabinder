@@ -2,7 +2,7 @@ import { createContext, use, useId, useMemo, useRef, useState } from "react"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { useVirtualizer } from "@tanstack/react-virtual"
 import { Check, Minus, Plus, Search, Tag } from "lucide-react"
-import { toast } from "sonner"
+import { toast } from "./ui/sonner"
 import { action, libraryQuery } from "@/lib/api"
 import { useMobile } from "@/hooks/use-mobile"
 import { parseNameList } from "@/lib/name-list"
@@ -160,10 +160,10 @@ function TagEditor({
     },
     onSuccess: async () => {
       await client.invalidateQueries({ queryKey: libraryQuery.queryKey })
-      toast.success("Tags updated")
+      toast.success("Tags updated", "Your tag changes are saved.")
       close()
     },
-    onError: (error) => toast.error(error.message),
+    onError: (error) => toast.error("Could not update tags", error.message),
   })
 
   function filter(value: string) {

@@ -20,6 +20,7 @@
 @import "./styles/mobile.css";
 @import "./styles/pickers.css";
 @import "./styles/media-extras.css";
+@import "./styles/alerts.css";
 
 /* The server build runs after the client's, and the image has no .gitignore to
    hide dist/ from Tailwind. Class names found there would change this file's

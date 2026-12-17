@@ -1,7 +1,7 @@
 import { useRef, useState } from "react"
 import { useMutation, useQueryClient } from "@tanstack/react-query"
 import { LoaderCircle } from "lucide-react"
-import { toast } from "sonner"
+import { toast } from "./ui/sonner"
 
 import { Button } from "@/components/ui/button"
 import {
@@ -100,7 +100,10 @@ export function PostDialog({ target, post, onOpenChange }: PostDialogProps) {
           }),
     onSuccess: async () => {
       await client.invalidateQueries({ queryKey: ["library"] })
-      toast.success(post ? "Post updated" : "Post linked")
+      toast.success(
+        post ? "Post updated" : "Post linked",
+        "The link is saved with this media."
+      )
       onOpenChange(false)
     },
   })
