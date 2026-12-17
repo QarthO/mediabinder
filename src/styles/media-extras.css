@@ -147,9 +147,6 @@ tbody[aria-label="Scrollable media rows"]:focus-visible {
 .bounded-media-grid .media-info {
   height: 64px;
 }
-.bounded-media-grid .media-card-tags {
-  height: 74px;
-}
 
 @media (max-width: 760px) {
   .media-card-checkbox {

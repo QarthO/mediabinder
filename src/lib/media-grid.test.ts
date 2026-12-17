@@ -2,6 +2,7 @@ import { describe, expect, it } from "vite-plus/test"
 import { createElement } from "react"
 import { renderToString } from "react-dom/server"
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query"
+import { TooltipProvider } from "@/components/ui/tooltip"
 import { MediaGrid } from "@/components/media-grid"
 import type { Media } from "./types"
 
@@ -37,20 +38,21 @@ describe("MediaGrid", () => {
         renderToString(
           createElement(QueryClientProvider, {
             client,
-            children: createElement(MediaGrid, {
-              items,
-              selection: { "media-0": true },
-              previewIntent: () => ({
-                onPointerEnter: () => {},
-                onPointerLeave: () => {},
-                onFocus: () => {},
-                onBlur: () => {},
+            children: createElement(TooltipProvider, {
+              children: createElement(MediaGrid, {
+                items,
+                selection: { "media-0": true },
+                previewIntent: () => ({
+                  onPointerEnter: () => {},
+                  onPointerLeave: () => {},
+                  onFocus: () => {},
+                  onBlur: () => {},
+                }),
+                mobile: false,
+                selectionMode: false,
+                onOpen: () => {},
+                onSelect: () => {},
               }),
-              mobile: false,
-              selectionMode: false,
-              onOpen: () => {},
-              onSelect: () => {},
-              colors: {},
             }),
           })
         )

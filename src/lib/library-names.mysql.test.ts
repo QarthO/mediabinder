@@ -5,6 +5,7 @@ import {
   act,
   count,
   insertMedia,
+  library,
   newUser,
   rejectedStatus,
   rows,
@@ -50,6 +51,25 @@ describeMysql("batch names", () => {
       "SELECT tags FROM catalog"
     ))
       expect(row.tags).toEqual(["one", "two"])
+  })
+
+  test("a mixed tag edit preserves unrelated tags and rolls back the whole selection on overflow", async () => {
+    const owner = newUser()
+    const first = await insertMedia({ userId: owner.id, tags: ["old", "keep"] })
+    const full = Array.from({ length: 50 }, (_, index) => `tag-${index}`)
+    const second = await insertMedia({ userId: owner.id, tags: full })
+    const ids = [first, second]
+    const edit = { ids, tags: ["new"], remove: ["old"] }
+
+    await expect(act(owner, "add-tags", edit)).rejects.toThrow()
+    const tagsById = async () =>
+      new Map((await library(owner)).media.map((item) => [item.id, item.tags]))
+    expect((await tagsById()).get(first)).toEqual(["old", "keep"])
+
+    await act(owner, "add-tags", { ...edit, remove: ["old", "tag-0"] })
+    const result = await tagsById()
+    expect(result.get(first)).toEqual(["keep", "new"])
+    expect(result.get(second)).toEqual([...full.slice(1), "new"])
   })
 
   test("another user can neither create sets on nor tag someone's media", async () => {

@@ -72,6 +72,13 @@ export const addMediaTags = z.object({
   tags: tags.refine((tags) => tags.length > 0, "Choose at least one tag"),
 })
 
+export const editMediaTags = addMediaTags
+  .extend({ remove: tags.default([]) })
+  .refine(
+    ({ tags, remove }) => !tags.some((tag) => remove.includes(tag)),
+    "A tag cannot be both added and removed"
+  )
+
 export const removeMediaTag = z.object({
   id,
   tag: z.string().trim().min(1).max(50),
