@@ -52,10 +52,10 @@
   accent-color: var(--primary);
 }
 .data-table tbody tr[data-selected] {
-  background: #1b2a3e;
+  background: var(--accent);
 }
 .data-table tbody tr[data-selected]:hover {
-  background: #22344b;
+  background: color-mix(in srgb, var(--accent), var(--primary) 9%);
 }
 .data-table tbody tr:hover td {
   background: transparent;

@@ -19,9 +19,9 @@
   height: 43px;
   display: grid;
   place-items: center;
-  background: #22324a;
-  color: #91b9f2;
-  border: 1px solid #344965;
+  background: var(--accent);
+  color: var(--primary);
+  border: 1px solid var(--input);
 }
 .settings-section-heading h2 {
   font-size: 1rem;
@@ -29,14 +29,14 @@
 .settings-section-heading p {
   font-size: 0.8125rem;
   margin-top: 4px;
-  color: #8295af;
+  color: var(--muted-foreground);
 }
 .connection-badge {
   margin-left: auto;
   display: flex;
   align-items: center;
   gap: 7px;
-  color: #90aa9a;
+  color: var(--success);
   font-size: 0.75rem;
 }
 .settings-body {
@@ -45,7 +45,7 @@
 .settings-body > p {
   margin-top: 7px;
   font-size: 0.875rem;
-  color: #879bb7;
+  color: var(--muted-foreground);
   line-height: 1.8;
   max-width: 600px;
 }
@@ -80,7 +80,7 @@
   display: flex;
   gap: 10px;
   font-size: 0.8125rem;
-  color: #6f85a1;
+  color: var(--muted-foreground);
   margin-top: 25px;
   line-height: 1.8;
 }
@@ -95,16 +95,16 @@
   justify-content: space-between;
   gap: 15px;
   font-size: 0.8125rem;
-  color: #8194ae;
+  color: var(--muted-foreground);
 }
 .privacy-card {
   display: flex;
   gap: 15px;
   padding: 22px;
-  color: #7f95b2;
+  color: var(--muted-foreground);
 }
 .privacy-card h3 {
-  color: #b0bfd3;
+  color: var(--foreground);
 }
 .privacy-card p {
   font-size: 0.8125rem;
@@ -185,7 +185,7 @@
   letter-spacing: -0.9px;
 }
 .login-card > p {
-  color: #8596ae;
+  color: var(--muted-foreground);
   font-size: 0.875rem;
   line-height: 1.9;
   margin-top: 15px;

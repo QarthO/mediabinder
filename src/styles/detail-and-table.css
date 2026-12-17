@@ -26,8 +26,7 @@
 .data-table th {
   min-width: 0;
   padding: 14px 18px;
-  font: 500 0.75rem var(--font-mono);
-  text-transform: uppercase;
+  font: 550 0.8125rem var(--font-sans);
   text-align: left;
   color: var(--muted-foreground);
 }

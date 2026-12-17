@@ -16,14 +16,14 @@
     background 140ms;
 }
 .media-card:hover {
-  border-color: #566c8b;
-  background: #1a2029;
+  border-color: var(--primary);
+  background: var(--surface-raised);
 }
 .media-image {
   aspect-ratio: 4/3;
   position: relative;
   overflow: hidden;
-  background: #1d232c;
+  background: var(--muted);
 }
 .media-image > img {
   width: 100%;
@@ -31,8 +31,10 @@
   object-fit: cover;
   transition: transform 240ms;
 }
-.media-card:hover .media-image > img {
-  transform: scale(1.025);
+@media (hover: hover) and (prefers-reduced-motion: no-preference) {
+  .media-card:hover .media-image > img {
+    transform: scale(1.025);
+  }
 }
 .media-info {
   padding: 12px 12px 10px;
@@ -49,8 +51,9 @@
   display: flex;
   align-items: center;
   gap: 5px;
-  color: #77869b;
-  font: 0.75rem var(--font-mono);
+  color: var(--muted-foreground);
+  font-size: 0.75rem;
+  font-variant-numeric: tabular-nums;
   margin-top: 5px;
 }
 .dot-separator {
@@ -122,13 +125,13 @@
   align-items: center;
   justify-content: center;
   gap: 9px;
-  color: #6e7b8f;
+  color: var(--muted-foreground);
   font-size: 0.75rem;
 }
 .library-footer {
   display: flex;
   justify-content: space-between;
-  color: #637187;
+  color: var(--muted-foreground);
   font: 0.75rem var(--font-mono);
   margin-top: 25px;
   padding-top: 16px;
@@ -173,7 +176,7 @@
 }
 .empty-state p {
   max-width: 350px;
-  color: #8d99aa;
+  color: var(--muted-foreground);
   font-size: 0.875rem;
   line-height: 1.8;
 }
@@ -194,7 +197,7 @@ table {
 th {
   text-align: left;
   font-weight: 450;
-  color: #7b899c;
+  color: var(--muted-foreground);
   font: 0.75rem var(--font-mono);
   padding: 10px 12px;
   background: var(--surface);
@@ -202,7 +205,7 @@ th {
 td {
   padding: 12px;
   border-bottom: 1px solid var(--border);
-  color: #9baabd;
+  color: var(--muted-foreground);
 }
 td:first-child {
   color: var(--foreground);
@@ -224,13 +227,13 @@ tr:hover td {
 .table-name small {
   display: block;
   font-size: 0.75rem;
-  color: #718197;
+  color: var(--muted-foreground);
   margin-top: 3px;
 }
 .table-thumbnail {
   width: 46px;
   height: 40px;
-  background: #202735;
+  background: var(--surface-raised);
   overflow: hidden;
 }
 .table-thumbnail img {
@@ -250,7 +253,7 @@ tr:hover td {
   min-width: 0;
 }
 .set-card:hover {
-  border-color: #516a8e;
+  border-color: var(--primary);
 }
 .set-grid.set-list {
   grid-template-columns: 1fr;
@@ -299,11 +302,11 @@ tr:hover td {
 .set-cover {
   height: 170px;
   position: relative;
-  background: linear-gradient(145deg, #1f2d40, #161d29);
+  background: var(--muted);
   display: flex;
   align-items: center;
   justify-content: center;
-  color: #6685af;
+  color: var(--primary);
   overflow: hidden;
 }
 .set-cover > img {
@@ -337,7 +340,7 @@ tr:hover td {
   align-items: center;
   justify-content: space-between;
   margin-top: 5px;
-  color: #8495ac;
+  color: var(--muted-foreground);
   font-size: 0.8125rem;
 }
 .section-caption {
@@ -359,7 +362,7 @@ tr:hover td {
   place-items: center;
   border: 1px solid #334258;
   background: var(--accent);
-  color: #8fb2e6;
+  color: var(--primary);
 }
 .post-row strong {
   font-size: 0.875rem;
@@ -372,7 +375,7 @@ tr:hover td {
 }
 .text-button {
   display: block;
-  color: #8599b5;
+  color: var(--muted-foreground);
   font-size: 0.8125rem;
   margin-top: 3px;
   text-align: left;
@@ -384,7 +387,7 @@ tr:hover td {
   display: flex;
   gap: 6px;
   align-items: center;
-  color: #a1bde4;
+  color: var(--primary);
   font-size: 0.8125rem;
   margin-left: 20px;
 }
