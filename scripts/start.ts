@@ -4,7 +4,7 @@ import { parseServiceAccount } from "../src/lib/drive-access.server"
 
 try {
   validateRuntimeConfig()
-  // Shared-folder mode is enabled by a service account key; fail fast if it's malformed.
+  // Validate the sync identity before starting the worker.
   parseServiceAccount()
 } catch (error) {
   console.error(

@@ -79,10 +79,15 @@ const ENTRIES = [
       "Service account key, as a path on THIS machine. The stack mounts it read-only into the containers.",
   },
   {
-    key: "GOOGLE_PICKER_API_KEY",
-    comment: "Browser key restricted to the Google Picker API.",
+    key: "GOOGLE_DRIVE_SHARE_GROUP",
+    placeholder: "sync@rien.cloud",
+    comment: "Restricted group for the sync service account.",
   },
-  { key: "GOOGLE_CLOUD_PROJECT_NUMBER" },
+  {
+    key: "RESEND_API_KEY",
+    comment: "Sending key and verified sender for folder invitations.",
+  },
+  { key: "RESEND_FROM" },
   {
     key: "MEDIABINDER_DEV_FOLDER_ID",
     placeholder: "drive-folder-id",
