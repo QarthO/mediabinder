@@ -16,8 +16,7 @@
 .sidebar-collapsed .nav-item > span:not(.set-dot),
 .sidebar-collapsed .nav-item small,
 .sidebar-collapsed .nav-label,
-.sidebar-collapsed .drive-status,
-.sidebar-collapsed .account > div:nth-child(2) {
+.sidebar-collapsed .drive-status {
   display: none;
 }
 .sidebar-collapsed .search-trigger {
@@ -99,7 +98,6 @@
   .nav-item small,
   .nav-label,
   .drive-status,
-  .account > div:nth-child(2),
   .search-trigger span,
   .search-trigger kbd {
     display: none;

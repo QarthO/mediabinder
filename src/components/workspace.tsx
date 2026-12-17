@@ -80,7 +80,7 @@ import {
   CommandItem,
 } from "./ui/command"
 import { Brand } from "./brand"
-import { AccountAvatar } from "./account-avatar"
+import { AccountMenu } from "./account-menu"
 import { DriveSyncButton, DriveSyncMonitor } from "./drive-sync"
 import { MediaCensorContext, MediaCensorScaleContext } from "./thumbnail"
 const Detail = lazy(() =>
@@ -93,7 +93,7 @@ const DriveSettings = lazy(() =>
 )
 import { endLibraryOpen } from "@/lib/browser-telemetry"
 import { libraryQuery, action } from "@/lib/api"
-import { SignOutButton } from "./sign-out-button"
+import { watchAccount } from "@/lib/account-context"
 import {
   censorBlurScale,
   workspacePreferencesCookie,
@@ -287,6 +287,16 @@ function WorkspaceContent({
     onError: (e) => toast.error(e.message),
   })
   const data = query.data
+  useEffect(() => {
+    const url = new URL(window.location.href)
+    if (url.searchParams.has("addAccountFailed")) {
+      toast.error(
+        "Could not add that Google account. Check your invitation and try again."
+      )
+      void navigate({ to: "/media", search: { folders: [] }, replace: true })
+    }
+    return watchAccount(data.user.id)
+  }, [data.user.id, navigate])
   const catalogMedia = useMemo(
     () =>
       (data?.media ?? []).filter(
@@ -519,21 +529,12 @@ function WorkspaceContent({
           }}
         />
         <div className="sidebar-bottom">
-          <div className="account">
-            <AccountAvatar name={data.user.name} image={data.user.image} />
-            <div>
-              <strong>{data.user.name}</strong>
-            </div>
-            <button
-              className={page === "settings" ? "active" : ""}
-              title="Settings"
-              aria-label="Settings"
-              onClick={() => changePage("settings")}
-            >
-              <Settings size={17} />
-            </button>
-            <SignOutButton />
-          </div>
+          <AccountMenu
+            user={data.user}
+            compact={sidebarCollapsed}
+            settings={page === "settings"}
+            changePage={changePage}
+          />
         </div>
       </aside>
     ),
