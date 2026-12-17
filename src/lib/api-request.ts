@@ -1,3 +1,4 @@
+import { accountHeaders } from "./account-context"
 import { Effect } from "effect"
 import { jsonRequest } from "@/effect/http"
 import { runBrowserEffect } from "./browser-telemetry-effect"
@@ -14,6 +15,7 @@ export function requestLibrary<T>(options: {
   return runBrowserEffect(
     jsonRequest<T>(new URL("/api/library", window.location.origin).href, {
       method: options.method,
+      headers: accountHeaders(),
       body: options.body,
       serverMessage: options.method === "POST",
       attributes: options.action

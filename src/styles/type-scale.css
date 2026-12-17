@@ -37,37 +37,3 @@ html {
 .main {
   margin-left: 250px;
 }
-.account {
-  gap: 7px;
-}
-.account .avatar {
-  flex-shrink: 0;
-}
-.account strong {
-  font-size: 0.8125rem;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.account button {
-  display: grid;
-  place-items: center;
-  width: 30px;
-  height: 34px;
-  flex-shrink: 0;
-}
-.account button:hover,
-.account button.active {
-  color: var(--primary);
-  background: var(--accent);
-}
-.sidebar-collapsed .account {
-  flex-direction: column;
-}
-.account button.sign-out {
-  color: var(--color-destructive);
-}
-.account button.sign-out:hover {
-  color: var(--color-destructive);
-  background: color-mix(in oklch, var(--color-destructive) 16%, transparent);
-}
