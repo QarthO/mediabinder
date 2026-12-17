@@ -79,7 +79,7 @@ const send = Effect.fn("Notifications.deliver")(function* (id: number) {
             text +
             "\n\nOpen MediaBinder\n" +
             appUrl() +
-            "/notifications\n\nManage notifications\n" +
+            "/media\n\nManage notifications\n" +
             appUrl() +
             "/settings#notifications",
         }),
