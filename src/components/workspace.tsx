@@ -52,8 +52,7 @@ import {
 } from "./data-table"
 import {
   Images,
-  ImageIcon,
-  Film,
+  Tag,
   FolderOpen,
   Search,
   Settings,
@@ -82,6 +81,7 @@ import {
   CommandGroup,
   CommandItem,
 } from "./ui/command"
+import { defaultFilter } from "cmdk"
 import { Brand } from "./brand"
 import { AccountMenu } from "./account-menu"
 import { DriveSyncButton, DriveSyncMonitor } from "./drive-sync"
@@ -463,6 +463,7 @@ function WorkspaceContent({
     },
     [navigate, clearSearch]
   )
+  const activePage = setId ? "sets" : page
   const counts: Record<string, number> = {
     all: catalogMedia.length,
     sets: data.sets.length,
@@ -479,12 +480,12 @@ function WorkspaceContent({
             setMobileSidebar(false)
             setCommand(true)
           }}
-          aria-label="Search and commands"
+          aria-label="Search tags and sets"
         >
           <Search size={15} />
           {!sidebarCollapsed && (
             <>
-              <span>Search anything</span>
+              <span>Search tags and sets</span>
               <kbd>⌘ K</kbd>
             </>
           )}
@@ -503,7 +504,8 @@ function WorkspaceContent({
             <button
               key={id}
               title={label}
-              className={`nav-item ${page === id && !setId ? "active" : ""}`}
+              className="nav-item"
+              aria-current={activePage === id ? "page" : undefined}
               onClick={() => changePage(id)}
             >
               <Icon size={17} />
@@ -558,7 +560,7 @@ function WorkspaceContent({
       data.tag_colors,
       catalogMedia.length,
       page,
-      setId,
+      activePage,
       allTags,
       selectedTags,
       tagCounts,
@@ -945,13 +947,20 @@ function WorkspaceContent({
           <DialogContent className="command-dialog">
             <DialogTitle className="sr-only">Search and commands</DialogTitle>
             <DialogDescription className="sr-only">
-              Navigate your library or find media and sets.
+              Find tags and sets or jump to a page.
             </DialogDescription>
-            <Command>
+            <Command
+              // Rank visible names and tags, never the IDs used for unique item values.
+              filter={(value, search, keywords) =>
+                keywords?.length
+                  ? defaultFilter(keywords[0], search, keywords.slice(1))
+                  : defaultFilter(value, search)
+              }
+            >
               <div className="command-search">
                 <Search size={18} />
                 <CommandInput
-                  placeholder="Search your library or jump to…"
+                  placeholder="Search tags and sets or jump to…"
                   autoFocus
                 />
               </div>
@@ -983,30 +992,47 @@ function WorkspaceContent({
                     Create a set
                   </CommandItem>
                 </CommandGroup>
-                <CommandGroup heading="Media">
-                  {catalogMedia.map((m) => (
-                    <CommandItem
-                      key={m.id}
-                      value={`media ${m.display_name} ${m.raw_name} ${m.tags.join(" ")} ${m.id}`}
-                      onSelect={() => {
-                        setCommand(false)
-                        openMedia(m)
-                      }}
-                    >
-                      {m.mime_type.startsWith("video/") ? (
-                        <Film size={16} />
-                      ) : (
-                        <ImageIcon size={16} />
-                      )}
-                      <span>{m.display_name}</span>
-                    </CommandItem>
-                  ))}
+                <CommandGroup heading="Tags">
+                  {allTags
+                    .filter((tag) => tagCounts[tag])
+                    .map((tag) => (
+                      <CommandItem
+                        key={tag}
+                        value={`tag:${tag}`}
+                        keywords={[tag]}
+                        onSelect={() => {
+                          setSelected(null)
+                          changePage("all")
+                          setMediaType("all")
+                          setCatalogStatus("all")
+                          setDuplicatesOnly(false)
+                          setSetFilter("")
+                          setSelectedTags([tag])
+                        }}
+                      >
+                        <Tag size={16} color={data.tag_colors[tag]} />
+                        <span className="truncate">{tag}</span>
+                        <small className="ml-auto text-muted-foreground tabular-nums">
+                          {tagCounts[tag]}
+                        </small>
+                      </CommandItem>
+                    ))}
                 </CommandGroup>
                 <CommandGroup heading="Sets">
                   {data.sets.map((s) => (
-                    <CommandItem key={s.id} onSelect={() => openSet(s)}>
+                    <CommandItem
+                      key={s.id}
+                      value={`set:${s.id}`}
+                      keywords={[s.display_name, ...s.tags]}
+                      onSelect={() => {
+                        setCatalogStatus("all")
+                        setDuplicatesOnly(false)
+                        setSetFilter("")
+                        openSet(s)
+                      }}
+                    >
                       <FolderOpen size={16} />
-                      {s.display_name}
+                      <span className="truncate">{s.display_name}</span>
                     </CommandItem>
                   ))}
                 </CommandGroup>

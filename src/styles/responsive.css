@@ -26,9 +26,6 @@
 .sidebar-collapsed .account {
   justify-content: center;
 }
-.sidebar-collapsed .nav-item.active:before {
-  left: -9px;
-}
 .sidebar-collapsed .sets-label + nav {
   margin-top: 25px;
 }
@@ -109,9 +106,6 @@
   }
   .account {
     justify-content: center;
-  }
-  .nav-item.active:before {
-    left: -9px;
   }
   .sets-label + nav {
     margin-top: 25px;

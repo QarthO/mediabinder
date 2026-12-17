@@ -92,25 +92,31 @@ kbd {
   font-variant-numeric: tabular-nums;
   color: var(--muted-foreground);
 }
-.nav-item:hover {
+button.nav-item:hover {
   background: var(--muted);
   color: var(--foreground);
 }
-.nav-item.active {
-  background: var(--accent);
+/* Match Kiln's in-row rail, including when the sidebar is icon-only. */
+.sidebar button[aria-current="page"] {
+  position: relative;
+  background: transparent;
+  font-weight: 500;
   color: var(--primary);
 }
-.nav-item.active:before {
+.sidebar button[aria-current="page"]::before {
   content: "";
   position: absolute;
-  left: -12px;
-  top: 8px;
-  bottom: 8px;
+  inset: 4px auto 4px 0;
   width: 2px;
   background: var(--primary);
+  pointer-events: none;
 }
-.nav-item.active small {
+.sidebar button[aria-current="page"]:hover {
   color: var(--primary);
+  background: color-mix(in srgb, var(--primary) 6%, transparent);
+}
+.nav-item[aria-current="page"] small {
+  color: inherit;
 }
 .sets-label {
   padding-top: 30px;
@@ -222,7 +228,7 @@ kbd {
     color: var(--foreground);
   }
 }
-.account button:is([data-state="open"], [aria-current="page"]) {
+.account button[data-state="open"] {
   background: var(--accent);
   color: var(--primary);
 }
