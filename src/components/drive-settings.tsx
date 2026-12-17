@@ -19,7 +19,7 @@ import {
   UserRoundPlus,
 } from "lucide-react"
 import { toast } from "sonner"
-import { action } from "@/lib/api"
+import { action, libraryQuery } from "@/lib/api"
 import { folderIdFromInput } from "@/lib/validation"
 import { dateValue } from "@/lib/utils"
 import { Button } from "./ui/button"
@@ -108,8 +108,8 @@ function ProfileSettings({ user }: Pick<Library, "user">) {
         aria-label="Profile"
       >
         <AccountAvatar name={user.name} image={user.image} />
-        <div className="min-w-0">
-          <h2>{user.name}</h2>
+        <div className="min-w-0 flex-1">
+          <DisplayNameForm key={user.id} user={user} />
           <p>{user.email}</p>
         </div>
       </section>
@@ -129,6 +129,75 @@ function ProfileSettings({ user }: Pick<Library, "user">) {
         </div>
       </section>
     </>
+  )
+}
+
+function DisplayNameForm({ user }: Pick<Library, "user">) {
+  const client = useQueryClient()
+  const [draft, setDraft] = useState<string | null>(null)
+  const value = draft ?? user.name
+  const dirty = value.trim() !== user.name
+  const rename = useMutation({
+    mutationFn: (name: string) =>
+      action<{ name: string }>("set-display-name", { name }),
+    onSuccess: ({ name }) => {
+      client.setQueryData(libraryQuery.queryKey, (current) =>
+        current?.user.id === user.id
+          ? { ...current, user: { ...current.user, name } }
+          : current
+      )
+      // A library refresh started before this save might still be in flight.
+      if (client.isFetching({ queryKey: libraryQuery.queryKey }))
+        void client.invalidateQueries({ queryKey: libraryQuery.queryKey })
+      void client.invalidateQueries({ queryKey: ["browser-accounts"] })
+      setDraft(null)
+      toast.success("Display name saved")
+    },
+    onError: (error) => toast.error(error.message),
+  })
+  return (
+    <form
+      className="settings-name"
+      onSubmit={(event) => {
+        event.preventDefault()
+        if (dirty && value.trim() && !rename.isPending)
+          rename.mutate(value.trim())
+      }}
+    >
+      <label htmlFor="display-name">Display name</label>
+      <div className="flex flex-wrap items-center gap-2">
+        <Input
+          id="display-name"
+          name="displayName"
+          autoComplete="nickname"
+          value={value}
+          required
+          maxLength={80}
+          disabled={rename.isPending}
+          onChange={(event) => setDraft(event.target.value)}
+          onKeyDown={(event) => {
+            if (event.key === "Escape") setDraft(null)
+          }}
+          className="shrink grow basis-48"
+        />
+        <Button
+          type="submit"
+          disabled={!dirty || !value.trim() || rename.isPending}
+        >
+          {rename.isPending ? "Saving…" : "Save"}
+        </Button>
+        {dirty && (
+          <Button
+            variant="ghost"
+            type="button"
+            disabled={rename.isPending}
+            onClick={() => setDraft(null)}
+          >
+            Cancel
+          </Button>
+        )}
+      </div>
+    </form>
   )
 }
 

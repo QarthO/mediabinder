@@ -105,9 +105,8 @@ export const auth = betterAuth({
       clientId: process.env.GOOGLE_CLIENT_ID ?? "",
       clientSecret: process.env.GOOGLE_CLIENT_SECRET ?? "",
       includeGrantedScopes: false,
-      // Refresh the name and profile picture from Google on every sign-in, so a
-      // changed Google picture shows up here. MediaBinder has no way to edit
-      // either, so nothing a user set is overwritten.
+      // Refresh Google's name and picture independently of the user's
+      // MediaBinder display name.
       overrideUserInfoOnSignIn: true,
       prompt: "select_account",
     },
@@ -146,6 +145,12 @@ export const auth = betterAuth({
   user: {
     additionalFields: {
       role: { type: "string", defaultValue: "user", input: false },
+      displayName: {
+        type: "string",
+        required: false,
+        input: false,
+        returned: false,
+      },
     },
   },
   rateLimit: { enabled: true, window: 60, max: 60 },
