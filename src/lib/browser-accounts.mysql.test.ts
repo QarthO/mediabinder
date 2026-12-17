@@ -8,6 +8,7 @@ import { afterEach, beforeEach, expect, test, vi } from "vite-plus/test"
 import { runTracedAppEffect } from "@/effect/runtime.server"
 import { describeMysql, useTestDatabase } from "@/test/database"
 import { execute, insertFolder, rows } from "@/test/fixtures"
+import { resetServiceAccountCache } from "./drive-access.server"
 import { accountHeader } from "./account-context"
 import { handleAuth, requireSession } from "./auth.server"
 import { changeAccount, listAccounts } from "./browser-accounts.server"
@@ -20,7 +21,12 @@ const encoded = (value: unknown) =>
 
 // Exercise the real state cookie, OAuth callback, signed device cookies and
 // Better Auth database adapter. Only the Google endpoints are replaced.
-async function signIn(headers: Headers, email: string, verified = true) {
+async function signIn(
+  headers: Headers,
+  email: string,
+  verified = true,
+  drive?: (url: URL) => Response
+) {
   // Each simulated OAuth redirect uses its own test client IP so sequential
   // test logins do not exhaust Better Auth's interactive sign-in rate limit.
   headers.set("x-forwarded-for", "192.0.2." + ++client)
@@ -63,7 +69,14 @@ async function signIn(headers: Headers, email: string, verified = true) {
     "." +
     sign("RSA-SHA256", Buffer.from(input), privateKey).toString("base64url")
   vi.stubGlobal("fetch", async (url: string | Request) => {
-    switch (String(url instanceof Request ? url.url : url)) {
+    const address = new URL(url instanceof Request ? url.url : url)
+    if (
+      drive &&
+      address.hostname === "www.googleapis.com" &&
+      address.pathname === "/drive/v3/files"
+    )
+      return drive(address)
+    switch (address.href) {
       case "https://oauth2.googleapis.com/token":
         return Response.json({
           access_token: "test-access",
@@ -119,6 +132,7 @@ describeMysql("Browser accounts", () => {
   afterEach(() => {
     vi.unstubAllGlobals()
     vi.unstubAllEnvs()
+    resetServiceAccountCache()
   })
 
   test("switches only within this browser, rejects stale edits and signs out one or all accounts", async () => {
@@ -200,7 +214,59 @@ describeMysql("Browser accounts", () => {
     }
   })
 
-  test("admits only verified invitees when signups are closed", async () => {
+  test("closed signups also admit verified owners of a sync share, rechecking before completing signup", async () => {
+    vi.stubEnv("ALLOW_SIGNUPS", "false")
+    vi.stubEnv("GOOGLE_DRIVE_SHARE_GROUP", "sync@example.org")
+    const { privateKey } = generateKeyPairSync("rsa", { modulusLength: 2048 })
+    vi.stubEnv(
+      "GOOGLE_SERVICE_ACCOUNT_KEY",
+      JSON.stringify({
+        type: "service_account",
+        client_email: "service@example.org",
+        private_key: privateKey.export({ type: "pkcs8", format: "pem" }),
+      })
+    )
+    resetServiceAccountCache()
+    const headers = new Headers({ origin, "content-type": "application/json" })
+    await signIn(headers, "first@example.com")
+    const root = {
+      id: "sample",
+      name: "sample",
+      owners: [{ emailAddress: "OWNER@example.com" }],
+      mimeType: "application/vnd.google-apps.folder",
+      capabilities: { canListChildren: true },
+    }
+    const shared = (url: URL) =>
+      Response.json({
+        files: url.searchParams
+          .get("q")
+          ?.includes("'sync@example.org' in readers")
+          ? [root]
+          : [],
+      })
+    await signIn(headers, "other@example.com", true, shared)
+    await signIn(headers, "owner@example.com", false, shared)
+    await signIn(headers, "owner@example.com", true, () =>
+      Response.json({ files: [root], incompleteSearch: true })
+    )
+    let withdrawn = false
+    await signIn(headers, "owner@example.com", true, (url) => {
+      if (withdrawn) return new Response(null, { status: 503 })
+      withdrawn = true
+      return shared(url)
+    })
+    expect(withdrawn).toBe(true)
+    expect(await rows("SELECT email FROM user")).toEqual([
+      { email: "first@example.com" },
+    ])
+    expect(await signIn(headers, "owner@example.com", true, shared)).toContain(
+      "/media"
+    )
+    expect((await runTracedAppEffect(requireSession(headers))).user.email).toBe(
+      "owner@example.com"
+    )
+  })
+  test("admits only verified invitees without a sync share when signups are closed", async () => {
     vi.stubEnv("ALLOW_SIGNUPS", "false")
     const headers = new Headers({ origin, "content-type": "application/json" })
     expect(await signIn(headers, "owner@example.com")).toContain("/media")

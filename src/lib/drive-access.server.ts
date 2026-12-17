@@ -236,7 +236,16 @@ export const getFolder = Effect.fnUntraced(function* (
 // with a visible parent, which could have inherited the group's access.
 const quote = (value: string) =>
   value.replaceAll("\\", "\\\\").replaceAll("'", "\\'")
-const findRoots = Effect.fnUntraced(function* (token: string, email: string) {
+const findRoots = Effect.fnUntraced(function* (
+  token: string,
+  email: string,
+  purpose: "discovery" | "registration" = "discovery"
+) {
+  // A direct share to an unrelated service identity may be linkable after
+  // login, but only the configured sync address permits a new registration.
+  const reader = "'" + quote(shareAddress()) + "' in readers"
+  const shares =
+    purpose === "registration" ? reader : "(sharedWithMe or " + reader + ")"
   const folders: { id: string; name: string }[] = []
   let next = ""
   do {
@@ -244,7 +253,7 @@ const findRoots = Effect.fnUntraced(function* (token: string, email: string) {
       token,
       "files",
       {
-        q: `trashed = false and mimeType = '${FOLDER_MIME}' and '${quote(email)}' in owners and (sharedWithMe or '${quote(shareAddress())}' in readers)`,
+        q: `trashed = false and mimeType = '${FOLDER_MIME}' and '${quote(email)}' in owners and ${shares}`,
         fields: `nextPageToken,incompleteSearch,files(${fields})`,
         pageSize: "1000",
         ...(next ? { pageToken: next } : {}),
@@ -262,6 +271,7 @@ const findRoots = Effect.fnUntraced(function* (token: string, email: string) {
       )
         folders.push({ id: folder.id, name: folder.name })
     }
+    if (purpose === "registration" && folders.length) break
     next = page.nextPageToken ?? ""
   } while (next)
   return folders
@@ -320,3 +330,14 @@ export const discoverFolders = Effect.fn("DriveAccess.discoverFolders")(
     return folders.sort((a, b) => a.name.localeCompare(b.name))
   }
 )
+
+// Called with the email from a verified Google identity before a user ID
+// exists. No OAuth token or additional Drive scope comes from the user.
+export const ownsSyncShare = Effect.fn("DriveAccess.ownsSyncShare")(function* (
+  email: string
+) {
+  if (!serviceAccount()) return false
+  const token = yield* serviceAccountToken()
+  const roots = yield* findRoots(token, email.toLowerCase(), "registration")
+  return roots.length > 0
+})
