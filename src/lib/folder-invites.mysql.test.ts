@@ -85,6 +85,89 @@ describeMysql("folder invitations", () => {
     expect((await get(media)).status).toBe(404)
     expect((await library(viewer)).media).toEqual([])
   })
+  test("the owner can delegate each action separately without passing on permission management", async () => {
+    const { owner, viewer, invite } = await setup()
+    const target = await insertUser()
+    const other = await insertUser()
+    const grant = {
+      folderId: invite.folderId,
+      ownerId: owner.id,
+      email: target.email,
+    }
+    const permissions = { canInvite: true, canRemove: false }
+    await act(owner, "invite-viewer", { ...invite, ...permissions })
+    await act(owner, "invite-viewer", {
+      ...grant,
+      email: other.email,
+      canInvite: true,
+    })
+    expect(await act(viewer, "folder-access", {})).toMatchObject([
+      { ...permissions, owner: false },
+    ])
+    expect(
+      await rejectedStatus(
+        act(viewer, "invite-viewer", { ...grant, canRemove: true })
+      )
+    ).toBe(404)
+    await act(viewer, "invite-viewer", grant)
+    expect((await library(target)).media).toHaveLength(1)
+    expect(await act(target, "folder-access", {})).toEqual([])
+    expect(await rejectedStatus(act(viewer, "revoke-viewer", grant))).toBe(404)
+    expect(
+      await rejectedStatus(
+        act(viewer, "update-access", { ...grant, ...permissions })
+      )
+    ).toBe(404)
+    await act(owner, "update-access", {
+      ...invite,
+      canInvite: false,
+      canRemove: true,
+    })
+    expect(
+      await rejectedStatus(
+        act(viewer, "revoke-viewer", { ...grant, email: other.email })
+      )
+    ).toBe(404)
+    await act(viewer, "revoke-viewer", grant)
+    expect((await library(target)).media).toEqual([])
+    expect(await rejectedStatus(act(viewer, "invite-viewer", grant))).toBe(404)
+    expect(await act(viewer, "access-activity", {})).toEqual([])
+    expect(await act(owner, "access-activity", {})).toMatchObject([
+      { actor: viewer.email, email: target.email, operation: "removed" },
+      { actor: owner.email, email: viewer.email, operation: "changed" },
+      { actor: viewer.email, email: target.email, operation: "invited" },
+      { actor: owner.email, email: other.email, operation: "invited" },
+      { actor: owner.email, email: viewer.email, operation: "invited" },
+    ])
+    await act(owner, "revoke-viewer", invite)
+    expect(await act(viewer, "folder-access", {})).toEqual([])
+  })
+  test("a delegated grant remains scoped to the verified account and exact folder", async () => {
+    const { owner, viewer, invite } = await setup()
+    const second = randomUUID()
+    await insertFolder(owner.id, second)
+    await act(owner, "invite-viewer", { ...invite, canInvite: true })
+    const target = {
+      email: "new@example.com",
+      ownerId: owner.id,
+      folderId: invite.folderId,
+    }
+    await insertFolder(viewer.id, invite.folderId)
+    await execute("UPDATE drive_folder SET is_editor=TRUE WHERE user_id=?", [
+      viewer.id,
+    ])
+    expect(await act(viewer, "folder-access", {})).toMatchObject([
+      { ownerId: owner.id, canInvite: true },
+    ])
+    expect(
+      await rejectedStatus(
+        act(viewer, "invite-viewer", { ...target, folderId: second })
+      )
+    ).toBe(404)
+    await execute("UPDATE user SET emailVerified=FALSE WHERE id=?", [viewer.id])
+    expect(await act(viewer, "folder-access", {})).toEqual([])
+    expect(await rejectedStatus(act(viewer, "invite-viewer", target))).toBe(404)
+  })
   test("concurrent duplicate requests only grant one viewer and revoking does not restore mail quota", async () => {
     const { owner, viewer, invite } = await setup()
     network(() => Response.json({ id: "accepted" }))
