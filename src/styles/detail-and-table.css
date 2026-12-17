@@ -550,18 +550,6 @@
   padding-bottom: 0;
 }
 
-.detail-header .censor-control button {
-  height: 36px;
-}
-.detail-header .censor-control:not([data-censored]) button {
-  color: var(--muted-foreground);
-  border-color: transparent;
-  background: transparent;
-}
-.detail-header .censor-control:not([data-censored]):hover button {
-  background: var(--surface-raised);
-  color: var(--foreground);
-}
 @media (max-width: 640px) {
   .detail-header:has(.detail-parent) {
     row-gap: 4px;
