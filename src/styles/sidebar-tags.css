@@ -69,6 +69,8 @@
   background: var(--accent);
 }
 .sidebar-tag-check {
+  /* Keep the absolute sr-only input inside the scrolling tag list. */
+  position: relative;
   display: flex;
   align-items: center;
   gap: 8px;
