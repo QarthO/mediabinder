@@ -1,3 +1,4 @@
+import { recordMediaActivity, mediaStats } from "./media-activity.server"
 import {
   requireTagEdit,
   sharedRootsFor,
@@ -395,6 +396,18 @@ const sourceActions = {
       email: z.boolean(),
     }),
     run: (value, { userId }) => Notifications.configure(userId, value),
+  }),
+  "media-activity": mutation("media-activity", {
+    input: z.object({
+      id,
+      operation: z.enum(["viewed", "played"]),
+      original: z.boolean().default(false),
+    }),
+    run: (value, { userId }) => recordMediaActivity(userId, value.id, value),
+  }),
+  "media-stats": mutation("media-stats", {
+    input: z.object({ id }),
+    run: (value, { userId }) => mediaStats(userId, value.id),
   }),
   "folder-access": mutation("folder-access", {
     run: (_, { userId }) => folderAccess(userId),

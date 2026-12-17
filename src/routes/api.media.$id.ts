@@ -1,3 +1,5 @@
+import { recordMediaActivity } from "@/lib/media-activity.server"
+import { logException } from "@/telemetry"
 import { runAppEffect, runAppEffectUntraced } from "@/effect/runtime.server"
 import { createFileRoute } from "@tanstack/react-router"
 import { Effect } from "effect"
@@ -32,13 +34,14 @@ export const Route = createFileRoute("/api/media/$id")({
           const database = yield* Database
           const [media] = yield* database.queryRows<
             {
+              id: string
               drive_id: string
               mime_type: string
               available: number
             } & RowDataPacket
           >(
             "media.lookup",
-            `SELECT m.drive_id,m.mime_type,m.available FROM media m
+            `SELECT m.id,m.drive_id,m.mime_type,m.available FROM media m
              WHERE m.catalog_id=? AND m.available=TRUE AND (m.user_id=? OR EXISTS(
                SELECT 1 FROM (${viewerRoots}) r JOIN media_source s USING(user_id,folder_id)
                WHERE s.media_id=m.id AND s.user_id=m.user_id AND
@@ -73,7 +76,25 @@ export const Route = createFileRoute("/api/media/$id")({
               })
             return yield* Media.stream(request, media, { as })
           }
-          return yield* Media.stream(request, media)
+          const response = yield* Media.stream(request, media)
+          if (
+            query.has("download") &&
+            !query.has("playback") &&
+            response.ok &&
+            request.method === "GET" &&
+            !request.headers.has("range") &&
+            request.headers.get("sec-fetch-site") === "same-origin"
+          ) {
+            yield* recordMediaActivity(session.user.id, params.id, {
+              operation: "downloaded",
+              copyId: media.id,
+            }).pipe(
+              Effect.catch((error) =>
+                logException(error, { operation: "Media.recordActivity" })
+              )
+            )
+          }
+          return response
         }).pipe(
           Effect.catchTag("AuthenticationError", (error) =>
             Effect.succeed(errorResponse(error))

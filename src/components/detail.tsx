@@ -7,17 +7,30 @@ import { MediaTags } from "./data-table"
 import { MediaSets } from "./media-sets"
 import {
   useContext,
+  useEffect,
   useImperativeHandle,
   useRef,
   useState,
   type CSSProperties,
   type Ref,
 } from "react"
-import { useMutation, useQueryClient } from "@tanstack/react-query"
+import {
+  observePhoto,
+  observePlayback,
+  whileVisible,
+} from "@/lib/media-engagement"
+import {
+  useMutation,
+  useQuery,
+  useQueryClient,
+  type QueryClient,
+} from "@tanstack/react-query"
 import { useRouter } from "@tanstack/react-router"
 import {
   ArrowUpRight,
   EyeOff,
+  Eye,
+  Play,
   Download,
   ExternalLink,
   Film,
@@ -54,6 +67,26 @@ import { canDecodeVideoCodec, formatLabel } from "@/lib/video-codec"
 import { MediaReel } from "./media-reel"
 import { Tooltip, TooltipContent, TooltipTrigger } from "./ui/tooltip"
 
+const statsKey = (id: string) => ["media-stats", id]
+function record(
+  client: QueryClient,
+  id: string,
+  operation: "viewed" | "played",
+  original = false
+) {
+  void action("media-activity", { id, operation, original }).then(
+    ({ ok }) => {
+      if (!ok) return
+      void client.invalidateQueries({ queryKey: statsKey(id) })
+      void client.invalidateQueries({
+        queryKey: ["library", "folder-access", "activity"],
+      })
+    },
+    // Measurement failure should never interrupt playback.
+    () => undefined
+  )
+}
+
 function PreviewImage({
   media,
   censored,
@@ -71,6 +104,21 @@ function PreviewImage({
   // The original failed to display (HEIC in most browsers): ask for Google's
   // JPEG of it once. Failing again is the preview's failure.
   const [rendered, setRendered] = useState(false)
+  const original = allowed(media, "download") && !rendered
+  const client = useQueryClient()
+  const counted = useRef(false)
+  const image = useRef<HTMLImageElement>(null)
+  useEffect(() => {
+    const element = image.current
+    if (!element || !loaded || censored || counted.current) return
+    return whileVisible(element, () =>
+      observePhoto(document, () => {
+        if (counted.current) return
+        counted.current = true
+        record(client, media.id, "viewed", original)
+      })
+    )
+  }, [client, loaded, censored, media.id, original])
   const shown = rendered
     ? `/api/media/${encodeURIComponent(media.id)}?rendered`
     : src
@@ -87,6 +135,7 @@ function PreviewImage({
       {shown && (
         <img
           data-blurred={censored || undefined}
+          ref={image}
           src={shown}
           alt={loaded ? media.display_name : ""}
           decoding="async"
@@ -120,26 +169,44 @@ function PreviewVideo({
     () => canRelabelAsMp4(media.mime_type) && cannotPlay(media.mime_type)
   )
   const id = encodeURIComponent(media.id)
+  const client = useQueryClient()
+  const video = useRef<HTMLVideoElement>(null)
+  const play = useRef({ elapsed: 0, counted: false })
+  useEffect(() => {
+    const element = video.current
+    if (!element || censored) return
+    return whileVisible(element, () =>
+      observePlayback(element, play.current, () =>
+        record(client, media.id, "played")
+      )
+    )
+  }, [client, media.id, censored])
   return (
-    <video
-      data-blurred={censored || undefined}
-      controls={!censored}
-      controlsList={allowed(media, "download") ? undefined : "nodownload"}
-      tabIndex={censored ? -1 : undefined}
-      autoPlay={false}
-      playsInline
-      preload="metadata"
-      poster={`/api/media/${id}?thumbnail`}
-      src={`/api/media/${id}?playback${asMp4 ? "&as=mp4" : ""}`}
-      onError={(event) => {
-        const unsupported =
-          event.currentTarget.error?.code ===
-          MediaError.MEDIA_ERR_SRC_NOT_SUPPORTED
-        if (!asMp4 && unsupported && canRelabelAsMp4(media.mime_type))
-          setAsMp4(true)
-        else onError()
-      }}
-    />
+    <div className="video-frame" data-blurred={censored || undefined}>
+      <video
+        ref={video}
+        onEnded={() => {
+          play.current.elapsed = 0
+          play.current.counted = false
+        }}
+        controls={!censored}
+        controlsList={allowed(media, "download") ? undefined : "nodownload"}
+        tabIndex={censored ? -1 : undefined}
+        autoPlay={false}
+        playsInline
+        preload="metadata"
+        poster={`/api/media/${id}?thumbnail`}
+        src={`/api/media/${id}?playback${asMp4 ? "&as=mp4" : ""}`}
+        onError={(event) => {
+          const unsupported =
+            event.currentTarget.error?.code ===
+            MediaError.MEDIA_ERR_SRC_NOT_SUPPORTED
+          if (!asMp4 && unsupported && canRelabelAsMp4(media.mime_type))
+            setAsMp4(true)
+          else onError()
+        }}
+      />
+    </div>
   )
 }
 
@@ -183,6 +250,7 @@ export function Detail({
   items: Media[]
   onSelect: (media: Media) => void
 }) {
+  const client = useQueryClient()
   const dialogRef = useRef<HTMLDivElement>(null)
   const editor = useRef<{ dirty: boolean }>(null)
   const [showDetails, setShowDetails] = useState(true)
@@ -338,9 +406,20 @@ export function Detail({
                   <TooltipTrigger asChild>
                     <a
                       className="icon-button"
-                      href={`/api/media/${encodeURIComponent(media.id)}`}
+                      href={`/api/media/${encodeURIComponent(media.id)}?download`}
                       download={media.raw_name}
                       aria-label="Download original"
+                      onClick={() => {
+                        // Native downloads have no completion callback. Refresh
+                        // from the server after it has had time to open Drive.
+                        setTimeout(
+                          () =>
+                            void client.invalidateQueries({
+                              queryKey: statsKey(media.id),
+                            }),
+                          1500
+                        )
+                      }}
                     >
                       <Download size={18} />
                     </a>
@@ -523,11 +602,50 @@ function Preview({
   )
 }
 
+function MediaStats({ media }: { media: Media }) {
+  const { data, isError } = useQuery({
+    queryKey: statsKey(media.id),
+    staleTime: 0,
+    queryFn: () =>
+      action<{ views: number; plays: number; downloads: number }>(
+        "media-stats",
+        { id: media.id }
+      ),
+    retry: false,
+  })
+  const video = media.mime_type.startsWith("video/")
+  return (
+    <dl className="file-activity">
+      <div>
+        <dt>
+          {video ? <Play size={14} /> : <Eye size={14} />}
+          {video ? "Plays" : "Views"}
+        </dt>
+        <dd>
+          {data
+            ? (video ? data.plays : data.views).toLocaleString()
+            : isError
+              ? "—"
+              : "…"}
+        </dd>
+      </div>
+      <div>
+        <dt>
+          <Download size={14} />
+          Downloads
+        </dt>
+        <dd>{data ? data.downloads.toLocaleString() : isError ? "—" : "…"}</dd>
+      </div>
+    </dl>
+  )
+}
+
 function FileFacts({ item }: { item: Media | MediaSet }) {
   const media = "mime_type" in item ? item : null
   return (
     <section className="file-details">
       <h3>{media ? "File details" : "Set details"}</h3>
+      {media && !media.read_only && <MediaStats media={media} />}
       <dl className="file-facts">
         {media?.read_only && (
           <div>

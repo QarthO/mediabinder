@@ -10,6 +10,8 @@ import {
 } from "@tanstack/react-table"
 import {
   FolderOpen,
+  Download,
+  Play,
   ShieldCheck,
   UserRoundMinus,
   UserRoundPlus,
@@ -30,13 +32,19 @@ import { Tooltip, TooltipTrigger, TooltipContent } from "./ui/tooltip"
 import "./access-settings.css"
 
 const events = {
+  viewed: { icon: Eye, label: "Viewed" },
+  played: { icon: Play, label: "Played" },
+  downloaded: { icon: Download, label: "Downloaded" },
   invited: { icon: UserRoundPlus, label: "Invited" },
   removed: { icon: UserRoundMinus, label: "Removed" },
   changed: { icon: ShieldCheck, label: "Updated" },
 }
 
 function Role({ entry }: { entry: AccessRow }) {
-  if ("operation" in entry && entry.operation === "removed")
+  if (
+    "operation" in entry &&
+    (entry.mediaName !== null || entry.operation === "removed")
+  )
     return <span>—</span>
   const { role, delta } = roleSummary(entry)
   const Icon = role === "Admin" ? ShieldCheck : role === "Editor" ? Pencil : Eye
@@ -119,12 +127,20 @@ const activity = col.columns([
       )
     },
   }),
-  email,
+  col.accessor(
+    (row) => ("mediaName" in row ? (row.mediaName ?? row.email) : row.email),
+    {
+      id: "email",
+      header: "Item or user",
+      sortDescFirst: false,
+      cell: ({ getValue }) => <strong title={getValue()}>{getValue()}</strong>,
+    }
+  ),
   folder,
   permissions,
   col.accessor((row) => ("actor" in row ? row.actor : ""), {
     id: "actor",
-    header: "Changed by",
+    header: "By",
     sortDescFirst: false,
     cell: ({ row: { original } }) =>
       "actor" in original ? (
@@ -196,6 +212,7 @@ function AccessTable({ kind }: { kind: "users" | "activity" }) {
   const query = useInfiniteQuery({
     queryKey: ["library", "folder-access", kind, sort, desc, search],
     initialPageParam: 0,
+    staleTime: history ? 0 : undefined,
     queryFn: ({ pageParam }) =>
       action<AccessPage>("access-page", {
         kind,
@@ -229,7 +246,7 @@ function AccessTable({ kind }: { kind: "users" | "activity" }) {
     query.hasNextPage && !query.isFetching && !query.isError
       ? query.fetchNextPage
       : undefined
-  const label = history ? "Access activity" : "Folder access"
+  const label = history ? "Folder activity" : "Folder access"
   const headers = table.getHeaderGroups()[0].headers
   return (
     <section

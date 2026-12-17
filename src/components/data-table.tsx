@@ -824,7 +824,7 @@ const MediaActions = memo(function MediaActions({
         <Tooltip>
           <TooltipTrigger asChild>
             <a
-              href={`/api/media/${encodeURIComponent(media.id)}`}
+              href={`/api/media/${encodeURIComponent(media.id)}?download`}
               download={media.raw_name}
               aria-label={`Download ${media.display_name}`}
             >
@@ -845,7 +845,7 @@ const MediaActions = memo(function MediaActions({
           {mobile && media.available && allowed(media, "download") && (
             <DropdownMenuItem asChild>
               <a
-                href={`/api/media/${encodeURIComponent(media.id)}`}
+                href={`/api/media/${encodeURIComponent(media.id)}?download`}
                 download={media.raw_name}
               >
                 Download original

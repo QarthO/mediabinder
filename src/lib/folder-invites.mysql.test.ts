@@ -65,6 +65,71 @@ describeMysql("folder invitations", () => {
       })
     return { owner, viewer, media, invite, get }
   }
+  test("repeat views, plays and original downloads belong only to the serving folder owner", async () => {
+    const { owner, viewer, invite, media } = await setup()
+    const peer = await insertUser()
+    const folder = randomUUID()
+    await insertFolder(peer.id, folder)
+    await insertMedia({ userId: peer.id, catalogId: media, folder })
+    const video = await insertMedia({
+      userId: owner.id,
+      folder: invite.folderId,
+      mimeType: "video/mp4",
+      name: "Sample clip",
+    })
+    const stats = (user: typeof owner, id = media) =>
+      act(user, "media-stats", { id })
+    const view = () =>
+      act(viewer, "media-activity", { id: media, operation: "viewed" })
+    expect(await view()).toEqual({ ok: false })
+    await act(owner, "invite-viewer", { ...invite, canManage: true })
+    signIn(viewer)
+    let status = 200
+    network(() => new Response("file", { status }))
+    const request = (suffix: string, headers: Record<string, string> = {}) =>
+      routeHandler<{ request: Request; params: { id: string } }>(
+        Route,
+        "GET"
+      )({
+        request: new Request(
+          "https://example.com/api/media/" + media + suffix,
+          { headers: { "sec-fetch-site": "same-origin", ...headers } }
+        ),
+        params: { id: media },
+      })
+    await request("")
+    await request("?download", { range: "bytes=50-" })
+    status = 404
+    await request("?download")
+    status = 200
+    expect(await stats(owner)).toEqual({ views: 0, plays: 0, downloads: 0 })
+    for (let i = 0; i < 2; i++) {
+      expect(await view()).toEqual({ ok: true })
+      expect((await request("?download")).status).toBe(200)
+      await act(viewer, "media-activity", { id: video, operation: "played" })
+    }
+    expect(await stats(owner)).toEqual({ views: 2, plays: 0, downloads: 2 })
+    expect(await stats(owner, video)).toEqual({
+      views: 0,
+      plays: 2,
+      downloads: 0,
+    })
+    expect(await stats(peer)).toEqual({ views: 0, plays: 0, downloads: 0 })
+    expect(await stats(viewer)).toEqual({ views: 0, plays: 0, downloads: 0 })
+    const clips = await page(owner, { kind: "activity", search: "Sample clip" })
+    expect(clips.rows).toHaveLength(2)
+    expect(clips.rows[0]).toMatchObject({
+      actor: viewer.email,
+      mediaName: "Sample clip",
+      operation: "played",
+    })
+    expect(await activity(viewer)).toHaveLength(1)
+    expect(await activity(peer)).toHaveLength(0)
+    await act(owner, "revoke-viewer", invite)
+    expect(await view()).toEqual({ ok: false })
+    expect((await request("?download")).status).toBe(404)
+    expect(await stats(owner)).toEqual({ views: 2, plays: 0, downloads: 2 })
+  })
   test("only a matching verified account can read, never edit or reshare, and revocation closes the proxy", async () => {
     const { owner, viewer, media, invite, get } = await setup()
     const outside = await insertMedia({ userId: owner.id })

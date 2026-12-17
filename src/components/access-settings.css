@@ -176,7 +176,7 @@
   padding: 0 4px;
 }
 .access-settings[data-kind="activity"] tr:not(.table-spacer, .access-empty) {
-  grid-template-columns: 100px minmax(0, 1.1fr) minmax(0, 1fr) 140px minmax(
+  grid-template-columns: 128px minmax(0, 1.1fr) minmax(0, 1fr) 140px minmax(
       0,
       1fr
     ) 155px;
