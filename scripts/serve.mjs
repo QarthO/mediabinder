@@ -25,7 +25,7 @@ const server = serve({
   hostname: process.env.HOST || "0.0.0.0",
   middleware: [
     logUnlessSuccessfulHealthCheck,
-    cacheImmutableAssets,
+    staticHeaders,
     staticMiddleware({
       dir: fileURLToPath(new URL("../dist/client", import.meta.url)),
     }),
@@ -57,14 +57,18 @@ for (const signal of ["SIGTERM", "SIGINT"]) {
 
 // Vite hashes everything under /assets, so those files never change in place.
 // HTML and API responses come from the app and keep the headers it sets.
-async function cacheImmutableAssets(request, next) {
+async function staticHeaders(request, next) {
   const response = await next()
-  if (
-    response.ok &&
-    (request.method === "GET" || request.method === "HEAD") &&
-    new URL(request.url).pathname.startsWith("/assets/")
-  ) {
-    response.headers.set("Cache-Control", "public, max-age=31536000, immutable")
+  if (response.ok && (request.method === "GET" || request.method === "HEAD")) {
+    const path = new URL(request.url).pathname
+    if (path.startsWith("/assets/"))
+      response.headers.set(
+        "Cache-Control",
+        "public, max-age=31536000, immutable"
+      )
+    if (path === "/manifest.webmanifest")
+      response.headers.set("Content-Type", "application/manifest+json")
+    if (path === "/sw.js") response.headers.set("Cache-Control", "no-cache")
   }
   return response
 }

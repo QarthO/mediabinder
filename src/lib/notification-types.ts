@@ -17,5 +17,7 @@ export interface Inbox {
   unread: number
   next: number | null
   preferences: NoticePreferences
+  pushKey: string | null
+  push: Record<NoticeKind, boolean>
   emailConfigured: boolean
 }

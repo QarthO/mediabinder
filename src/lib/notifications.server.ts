@@ -1,3 +1,4 @@
+import * as Push from "./web-push.server"
 import { randomUUID } from "node:crypto"
 import { Effect } from "effect"
 import type { RowDataPacket } from "mysql2/promise"
@@ -13,7 +14,7 @@ import type {
 export const mailConfigured = () =>
   Boolean(process.env.RESEND_API_KEY?.trim() && process.env.RESEND_FROM?.trim())
 
-const recipient = Effect.fnUntraced(function* (userId: string) {
+export const recipient = Effect.fnUntraced(function* (userId: string) {
   const db = yield* Database
   const [user] = yield* db.queryRows<RowDataPacket & { email: string }>(
     "notifications.identity",
@@ -28,6 +29,7 @@ type PreferenceRow = RowDataPacket & {
   kind: NoticeKind
   in_app: number
   email: number
+  push: number
 }
 const defaults = (): NoticePreferences => ({
   invited: { inApp: true, email: true },
@@ -57,16 +59,21 @@ export const inbox = Effect.fn("Notifications.inbox")(function* (
       ),
       db.queryRows<PreferenceRow>(
         "notifications.preferences",
-        "SELECT kind,in_app,email FROM notification_preference WHERE recipient=?",
+        "SELECT kind,in_app,email,push FROM notification_preference WHERE recipient=?",
         [email]
       ),
     ],
     { concurrency: 3 }
   )
   const preferences = defaults()
-  for (const p of settings)
+  const push = { invited: true, removed: true, added: true }
+  for (const p of settings) {
+    push[p.kind] = Boolean(p.push)
     preferences[p.kind] = { inApp: Boolean(p.in_app), email: Boolean(p.email) }
+  }
   return {
+    push,
+    pushKey: Push.publicKey(),
     items: rows
       .slice(0, 30)
       .map((row) => ({ ...row, read: Boolean(row.read) })),
@@ -149,8 +156,11 @@ export const publish = Effect.fn("Notifications.publish")(function* (
     )
   }
   const target = kind === "added" ? undefined : event.email
-  const recipients = yield* tx.queryRows<PreferenceRow & { recipient: string }>(
-    `SELECT r.recipient,p.in_app,p.email FROM (
+  const recipients = yield* tx.queryRows<
+    PreferenceRow & { recipient: string; devices: number }
+  >(
+    `SELECT r.recipient,p.in_app,p.email,p.push,
+    EXISTS(SELECT 1 FROM push_subscription s WHERE s.recipient=CAST(r.recipient AS BINARY)) AS devices FROM (
  SELECT email AS recipient FROM folder_invites WHERE owner_id=? AND folder_id=?${target ? " AND email=?" : ""}
  ${kind === "added" ? "UNION SELECT LOWER(email) FROM user WHERE id=? AND emailVerified=TRUE" : ""}
  ) r LEFT JOIN notification_preference p ON p.recipient=CAST(r.recipient AS BINARY) AND p.kind=?`,
@@ -166,8 +176,9 @@ export const publish = Effect.fn("Notifications.publish")(function* (
   for (const row of recipients) {
     const show = Boolean(row.in_app ?? preferences.inApp)
     const send = mailConfigured() && Boolean(row.email ?? preferences.email)
-    if (!show && !send) continue
-    yield* tx.execute(
+    const push = row.devices && Boolean(row.push ?? true)
+    if (!show && !send && !push) continue
+    const notice = yield* tx.execute(
       `INSERT INTO notification(recipient,owner_id,folder_id,folder_name,kind,item_count,visible,delivery_key,next_delivery)
     VALUES (?,?,?,?,?,?,?,?,IF(?,NOW(3),NULL))`,
       [
@@ -182,5 +193,10 @@ export const publish = Effect.fn("Notifications.publish")(function* (
         send,
       ]
     )
+    if (push)
+      yield* tx.execute(
+        "INSERT INTO push_delivery(notification_id,endpoint_hash) SELECT ?,endpoint_hash FROM push_subscription WHERE recipient=?",
+        [notice.insertId, row.recipient]
+      )
   }
 })

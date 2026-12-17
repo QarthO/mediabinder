@@ -1,3 +1,4 @@
+import * as Push from "./web-push.server"
 import { Effect } from "effect"
 import { randomUUID } from "node:crypto"
 import type { RowDataPacket } from "mysql2/promise"
@@ -309,6 +310,37 @@ const viewer = folder.extend({
 })
 const noticeId = z.number().int().positive().max(4294967295)
 const sourceActions = {
+  "push-register": mutation("push-register", {
+    input: Push.subscription,
+    run: (value, { userId }) =>
+      Effect.flatMap(Notifications.recipient(userId), (email) =>
+        Push.register(email, value)
+      ),
+  }),
+  "push-status": mutation("push-status", {
+    input: Push.device,
+    run: ({ endpoint }, { userId }) =>
+      Effect.flatMap(Notifications.recipient(userId), (email) =>
+        Push.status(email, endpoint)
+      ),
+  }),
+  "push-remove": mutation("push-remove", {
+    input: Push.device,
+    run: ({ endpoint }, { userId }) =>
+      Effect.flatMap(Notifications.recipient(userId), (email) =>
+        Push.remove(email, endpoint)
+      ),
+  }),
+  "notification-push-preference": mutation("notification-push-preference", {
+    input: z.object({
+      kind: z.enum(["invited", "removed", "added"]),
+      enabled: z.boolean(),
+    }),
+    run: (value, { userId }) =>
+      Effect.flatMap(Notifications.recipient(userId), (email) =>
+        Push.configure(email, value)
+      ),
+  }),
   notifications: mutation("notifications", {
     input: z.object({ before: noticeId.optional() }),
     run: ({ before }, { userId }) => Notifications.inbox(userId, before),

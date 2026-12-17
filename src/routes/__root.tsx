@@ -1,3 +1,4 @@
+import { useEffect } from "react"
 import {
   createRootRouteWithContext,
   HeadContent,
@@ -50,7 +51,7 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
         { name: "viewport", content: "width=device-width, initial-scale=1" },
         { title: "MediaBinder" },
         { name: "robots", content: "noindex, nofollow" },
-        { name: "theme-color", content: "#111316" },
+        { name: "theme-color", content: "#101114" },
       ],
       links: [
         {
@@ -69,6 +70,12 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
         },
         { rel: "stylesheet", href: css },
         { rel: "icon", href: "/favicon.svg", type: "image/svg+xml" },
+        { rel: "manifest", href: "/manifest.webmanifest" },
+        {
+          rel: "apple-touch-icon",
+          href: "/apple-touch-icon.png",
+          sizes: "180x180",
+        },
       ],
     }),
     shellComponent: ({ children }) => (
@@ -79,6 +86,7 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
         <body>
           <TooltipProvider>{children}</TooltipProvider>
           <Toaster />
+          <ServiceWorker />
           <Scripts />
         </body>
       </html>
@@ -88,3 +96,15 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
     errorComponent: AppErrorPage,
   }
 )
+
+// Registration requires no permissions. Only the device switch in
+// notification settings asks the browser to allow notifications.
+function ServiceWorker() {
+  useEffect(() => {
+    if (!window.isSecureContext || !("serviceWorker" in navigator)) return
+    // A private window can reject registration. Push settings report lack
+    // of support without interrupting the library or exposing browser errors.
+    void navigator.serviceWorker.register("/sw.js").catch(() => undefined)
+  }, [])
+  return null
+}

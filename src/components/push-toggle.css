@@ -1,0 +1,33 @@
+.push-device {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  padding: 1rem;
+  border-bottom: 1px solid var(--border);
+}
+.push-device > svg {
+  color: var(--primary);
+}
+.push-device > div {
+  flex: 1;
+}
+.push-device strong {
+  font-weight: 550;
+}
+.push-device p {
+  margin-top: 0.125rem;
+  font-size: 0.8125rem;
+  color: var(--muted-foreground);
+}
+.push-device .notice-switch {
+  flex-shrink: 0;
+}
+@media (max-width: 480px) {
+  .push-device > svg {
+    display: none;
+  }
+  .notice-preferences th:not(:first-child),
+  .notice-preferences td {
+    width: 3.125rem;
+  }
+}

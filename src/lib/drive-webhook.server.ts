@@ -1,3 +1,4 @@
+import * as Push from "./web-push.server"
 import { deliverPending } from "./notification-mail.server"
 import type { RowDataPacket } from "mysql2/promise"
 import { Cause, Clock, Effect, Metric } from "effect"
@@ -490,8 +491,12 @@ export const pass = Effect.gen(function* () {
             operation: "DriveWorker.checkCodecs",
           }).pipe(Effect.as(0))
         )
-        const sent = yield* deliverPending
+        const [sent, pushed] = yield* Effect.all(
+          [deliverPending, Push.deliverPending],
+          { concurrency: 2 }
+        )
         return sent ||
+          pushed ||
           revoked ||
           renewing.length ||
           syncing.length ||

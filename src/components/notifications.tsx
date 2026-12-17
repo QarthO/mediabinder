@@ -23,6 +23,7 @@ import { toast } from "sonner"
 import { action, libraryQuery } from "@/lib/api"
 import type { Inbox, Notice, NoticeKind } from "@/lib/notification-types"
 import { Button } from "./ui/button"
+import { PushToggle } from "./push-toggle"
 import { ConfirmDialog } from "./ui/confirm-dialog"
 import { Tooltip, TooltipContent, TooltipTrigger } from "./ui/tooltip"
 import "../styles/notifications.css"
@@ -423,21 +424,25 @@ const NoticeRow = memo(function NoticeRow({
 export function NotificationPreferences() {
   const { data, isPending, refetch } = useInfiniteQuery({
     ...inbox,
-    select: ({ pages: [{ preferences, emailConfigured }] }) => ({
+    select: ({ pages: [{ preferences, emailConfigured, push, pushKey }] }) => ({
       preferences,
       emailConfigured,
+      push,
+      pushKey,
     }),
   })
   if (!data)
     return <LoadingInbox pending={isPending} retry={() => void refetch()} />
   return (
     <>
+      <PushToggle publicKey={data.pushKey} />
       <table className="notice-preferences" aria-label="Notification delivery">
         <thead>
           <tr>
             <th scope="col">Activity</th>
             <th scope="col">In app</th>
             <th scope="col">Email</th>
+            <th scope="col">Push</th>
           </tr>
         </thead>
         <tbody>
@@ -446,74 +451,97 @@ export function NotificationPreferences() {
               key={kind}
               kind={kind}
               current={data.preferences[kind]}
-              emailConfigured={data.emailConfigured}
+              push={data.push[kind]}
             />
           ))}
         </tbody>
       </table>
       {!data.emailConfigured && (
         <p className="notice-email-hint">
-          Email delivery hasn’t been set up for this workspace.
+          Your email preferences are saved. Delivery will start once email is
+          configured.
         </p>
       )}
     </>
   )
 }
 
+const channels = { inApp: "in app", email: "email", push: "push" }
+type Delivery = Inbox["preferences"][NoticeKind] & { push: boolean }
 const PreferenceRow = memo(function PreferenceRow({
   kind,
   current,
-  emailConfigured,
+  push,
 }: {
   kind: NoticeKind
   current: Inbox["preferences"][NoticeKind]
-  emailConfigured: boolean
+  push: boolean
 }) {
   const client = useQueryClient()
   const change = useMutation({
-    mutationFn: (next: typeof current) =>
-      action("notification-preferences", { kind, ...next }),
-    onSuccess: async (_, next) => {
+    mutationFn: ({
+      channel,
+      next,
+    }: {
+      channel: keyof Delivery
+      next: Delivery
+    }) =>
+      channel === "push"
+        ? action("notification-push-preference", { kind, enabled: next.push })
+        : action("notification-preferences", {
+            kind,
+            inApp: next.inApp,
+            email: next.email,
+          }),
+    onSuccess: async (_, { channel, next }) => {
       await client.cancelQueries({ queryKey: inbox.queryKey, exact: true })
       client.setQueryData(
         inbox.queryKey,
         (old) =>
           old && {
             ...old,
-            pages: old.pages.map((page) => ({
-              ...page,
-              preferences: { ...page.preferences, [kind]: next },
-            })),
+            pages: old.pages.map((page) =>
+              channel === "push"
+                ? {
+                    ...page,
+                    push: { ...page.push, [kind]: next.push },
+                  }
+                : {
+                    ...page,
+                    preferences: {
+                      ...page.preferences,
+                      [kind]: { inApp: next.inApp, email: next.email },
+                    },
+                  }
+            ),
           }
       )
     },
     onError: () =>
       toast.error("Could not save notification preferences. Try again."),
   })
+  const values = change.isPending ? change.variables.next : { ...current, push }
   return (
     <tr>
       <th scope="row">{labels[kind]}</th>
-      {(["inApp", "email"] as const).map((channel) => {
-        const disabled = channel === "email" && !emailConfigured
-        return (
-          <td key={channel}>
-            <Switch.Root
-              className="notice-switch"
-              aria-label={`${labels[kind]}, ${channel === "inApp" ? "in app" : "email"}`}
-              checked={
-                !disabled &&
-                (change.isPending ? change.variables : current)[channel]
-              }
-              disabled={disabled || change.isPending}
-              onCheckedChange={(value) =>
-                change.mutate({ ...current, [channel]: value })
-              }
-            >
-              <Switch.Thumb />
-            </Switch.Root>
-          </td>
-        )
-      })}
+      {(["inApp", "email", "push"] as const).map((channel) => (
+        <td key={channel}>
+          <Switch.Root
+            className="notice-switch"
+            aria-label={`${labels[kind]}, ${channels[channel]}`}
+            checked={values[channel]}
+            disabled={change.isPending}
+            onCheckedChange={(enabled) =>
+              change.mutate({
+                channel,
+                next: { ...values, [channel]: enabled },
+              })
+            }
+          >
+            <Switch.Thumb />
+          </Switch.Root>
+        </td>
+      ))}
     </tr>
   )
 })
