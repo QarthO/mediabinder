@@ -7,7 +7,7 @@ import { applySetCookies } from "better-auth/cookies"
 import { afterEach, beforeEach, expect, test, vi } from "vite-plus/test"
 import { runTracedAppEffect } from "@/effect/runtime.server"
 import { describeMysql, useTestDatabase } from "@/test/database"
-import { execute, insertFolder, rows } from "@/test/fixtures"
+import { act, execute, insertFolder, library, rows } from "@/test/fixtures"
 import { resetServiceAccountCache } from "./drive-access.server"
 import { accountHeader } from "./account-context"
 import { handleAuth, requireSession } from "./auth.server"
@@ -183,6 +183,35 @@ describeMysql("Browser accounts", () => {
         "SELECT id FROM account WHERE accessToken IS NOT NULL OR refreshToken IS NOT NULL OR idToken IS NOT NULL"
       )
     ).toEqual([])
+  })
+
+  test("display names follow the signed-in user across account switches and fresh Google sign-ins", async () => {
+    const headers = new Headers({ origin, "content-type": "application/json" })
+    await signIn(headers, "first@example.com")
+    const first = await runTracedAppEffect(requireSession(headers))
+    await signIn(headers, "second@example.com")
+    const second = await runTracedAppEffect(requireSession(headers))
+    await act(second.user, "set-display-name", {
+      name: "  New name  ",
+      id: first.user.id,
+    })
+    expect((await library(second.user)).user.name).toBe("New name")
+    expect((await library(first.user)).user.name).toBe(first.user.name)
+    await change(headers, first.session.id, "switch")
+    const { accounts } = await runTracedAppEffect(listAccounts(headers))
+    expect(
+      accounts.find((account) => account.id === second.session.id)?.name
+    ).toBe("New name")
+    await change(headers, second.session.id, "remove")
+    await signIn(headers, "second@example.com")
+    const again = await runTracedAppEffect(requireSession(headers))
+    expect((await library(again.user)).user.name).toBe("New name")
+    await execute("UPDATE user SET emailVerified=FALSE WHERE id=?", [
+      second.user.id,
+    ])
+    await expect(
+      act(second.user, "set-display-name", { name: "Changed" })
+    ).rejects.toMatchObject({ _tag: "AuthenticationError" })
   })
 
   test("does not expose credentials or allow callers to expand Google access", async () => {

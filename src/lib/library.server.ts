@@ -1,3 +1,4 @@
+import * as Profile from "./profile.server"
 import * as Push from "./web-push.server"
 import { Effect } from "effect"
 import { randomUUID } from "node:crypto"
@@ -74,6 +75,7 @@ export const load = Effect.fn("Library.load")(function* (
     grants,
     shared,
     sharedCopies,
+    displayNames,
   ] = yield* Effect.all(
     [
       query<Media & { physical_id: string }>(
@@ -150,6 +152,7 @@ export const load = Effect.fn("Library.load")(function* (
          JOIN catalog c ON c.id=m.catalog_id ORDER BY m.uploaded_at DESC,m.id`,
         [user.id]
       ),
+      Profile.displayNames([user.id]),
     ],
     { concurrency: QUERY_POOL_SIZE }
   )
@@ -239,7 +242,7 @@ export const load = Effect.fn("Library.load")(function* (
   return {
     user: {
       id: user.id,
-      name: user.name,
+      name: displayNames.get(user.id) ?? user.name,
       email: user.email,
       role: user.role,
       image: user.image ?? null,
@@ -310,6 +313,17 @@ const viewer = folder.extend({
 })
 const noticeId = z.number().int().positive().max(4294967295)
 const sourceActions = {
+  "set-display-name": mutation("set-display-name", {
+    input: z.object({
+      name: z
+        .string()
+        .trim()
+        .min(1, "Enter a display name.")
+        .max(80, "Use at most 80 characters.")
+        .regex(/^[^\p{Cc}\p{Zl}\p{Zp}]+$/u, "Enter a single line of text."),
+    }),
+    run: ({ name }, { userId }) => Profile.rename(userId, name),
+  }),
   "push-register": mutation("push-register", {
     input: Push.subscription,
     run: (value, { userId }) =>

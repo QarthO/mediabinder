@@ -216,6 +216,15 @@
   padding: 20px;
   overflow-wrap: anywhere;
 }
+.settings-name {
+  max-width: 34rem;
+}
+.settings-name label {
+  display: block;
+  font-size: 0.8125rem;
+  font-weight: 550;
+  margin-bottom: 6px;
+}
 .settings-profile .avatar {
   width: 56px;
   height: 56px;

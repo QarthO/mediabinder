@@ -1,6 +1,7 @@
 import { Effect } from "effect"
 import { AuthenticationError } from "@/effect/errors"
 import { auth, maximumSessions, requireSession } from "./auth.server"
+import { displayNames } from "./profile.server"
 import { developmentUser } from "./development-bypass"
 
 function deviceRequest<T>(request: () => Promise<T>) {
@@ -20,12 +21,14 @@ export const listAccounts = Effect.fn("Auth.listAccounts")(function* (
     : yield* deviceRequest(() => auth.api.listDeviceSessions({ headers }))
 
   // Never put a bearer token, IP address or user agent in the client cache.
-  const accounts = [
+  const deviceSessions = [
     active,
     ...sessions.filter(({ user }) => user.id !== active.user.id),
-  ].map(({ user, session }) => ({
+  ]
+  const names = yield* displayNames(deviceSessions.map(({ user }) => user.id))
+  const accounts = deviceSessions.map(({ user, session }) => ({
     id: session.id,
-    name: user.name,
+    name: names.get(user.id) ?? user.name,
     email: user.email,
     image: user.image ?? null,
     active: session.id === active.session.id,

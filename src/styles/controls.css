@@ -153,6 +153,12 @@
   background: var(--accent);
   color: var(--primary);
 }
+.account-menu .account-sign-out {
+  color: var(--color-destructive);
+}
+.account-menu .account-sign-out[data-highlighted] {
+  background: color-mix(in srgb, var(--color-destructive) 14%, var(--surface));
+}
 .dropdown-item[data-disabled] {
   opacity: 0.4;
   pointer-events: none;

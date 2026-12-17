@@ -166,7 +166,7 @@ export function BrowserAccounts() {
             {account.active && <Check className="text-primary" size={16} />}
           </button>
           <Button
-            variant="ghost"
+            variant="destructive"
             size="sm"
             disabled={busy}
             aria-label={`Sign out of ${account.email}`}
@@ -289,7 +289,10 @@ export const AccountMenu = memo(function AccountMenu({
             <Users size={16} /> Manage accounts
           </DropdownMenuItem>
           <div className="my-1 border-t" />
-          <DropdownMenuItem onSelect={() => setConfirm(true)}>
+          <DropdownMenuItem
+            className="account-sign-out"
+            onSelect={() => setConfirm(true)}
+          >
             <LogOut size={16} /> {logoutLabel}
           </DropdownMenuItem>
         </DropdownMenuContent>
