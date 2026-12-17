@@ -18,7 +18,7 @@
   max-height: 90dvh;
   overflow: auto;
   background: var(--surface);
-  border: 1px solid #3a4658;
+  border: 1px solid var(--input);
   box-shadow: 0 24px 90px #0008;
   padding: 25px;
   outline: none;
@@ -35,7 +35,7 @@
 }
 .dialog-header p {
   font-size: 0.875rem;
-  color: #8898ae;
+  color: var(--muted-foreground);
   margin-top: 7px;
 }
 .dialog-header .eyebrow {
@@ -45,7 +45,7 @@
   position: absolute;
   top: 18px;
   right: 17px;
-  color: #9aa8bb;
+  color: var(--muted-foreground);
   z-index: 2;
 }
 .dialog-footer {
@@ -60,7 +60,7 @@
   flex-direction: column;
   gap: 7px;
   font-size: 0.8125rem;
-  color: #b5c0d0;
+  color: var(--foreground);
   margin: 17px 0;
 }
 .field input {
@@ -68,7 +68,7 @@
 }
 .field small {
   font-size: 0.75rem;
-  color: #728299;
+  color: var(--muted-foreground);
 }
 .detail-dialog {
   width: calc(100% - 64px);
@@ -156,7 +156,7 @@
 .set-checkboxes legend {
   font-size: 0.8125rem;
   margin-bottom: 8px;
-  color: #b5c0d0;
+  color: var(--foreground);
 }
 .set-checkboxes label {
   display: flex;
@@ -191,7 +191,7 @@
 .section-heading h3 span {
   font: 0.75rem var(--font-mono);
   margin-left: 5px;
-  color: #7186a3;
+  color: var(--muted-foreground);
 }
 .detail-posts > p {
   font-size: 0.8125rem;
@@ -218,7 +218,7 @@
 .linked-post small {
   font: 0.75rem var(--font-mono);
   display: block;
-  color: #6a809d;
+  color: var(--muted-foreground);
   margin-top: 4px;
   overflow-wrap: anywhere;
 }
@@ -258,7 +258,7 @@
 .preview-error {
   text-align: center;
   max-width: 270px;
-  color: #7f94b0;
+  color: var(--muted-foreground);
 }
 .preview-error > svg {
   margin: 0 auto 16px;
@@ -289,7 +289,7 @@
   gap: 12px;
   padding: 18px 42px 18px 18px;
   border-bottom: 1px solid var(--border);
-  color: #7894b9;
+  color: var(--muted-foreground);
 }
 .command-search input {
   outline: none;
@@ -304,10 +304,8 @@
   padding: 8px;
 }
 [cmdk-group-heading] {
-  font: 0.75rem var(--font-mono);
-  text-transform: uppercase;
-  letter-spacing: 1px;
-  color: #70839d;
+  font: 550 0.8125rem var(--font-sans);
+  color: var(--muted-foreground);
   padding: 12px 10px 7px;
 }
 [cmdk-item] {
@@ -315,20 +313,20 @@
   align-items: center;
   gap: 12px;
   padding: 10px;
-  color: #acbdd4;
+  color: var(--foreground);
   font-size: 0.875rem;
   cursor: pointer;
 }
 [cmdk-item][data-selected="true"] {
-  background: #253750;
-  color: #cbe0ff;
+  background: var(--accent);
+  color: var(--primary);
 }
 [cmdk-item] > svg:last-child:not(:first-child) {
   margin-left: auto;
 }
 [cmdk-empty] {
   padding: 30px;
-  color: #9cacc3;
+  color: var(--muted-foreground);
   text-align: center;
 }
 .command-footer {
@@ -337,7 +335,7 @@
   display: flex;
   gap: 20px;
   font: 0.75rem var(--font-mono);
-  color: #6c829e;
+  color: var(--muted-foreground);
 }
 .confirm-dialog {
   max-width: 400px;

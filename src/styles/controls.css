@@ -1,21 +1,13 @@
 /* Tag colors, folder selector, select and dropdown content, toolbar, and row actions. */
-:root {
-  --primary: #38bdf8;
-  --primary-foreground: #052333;
-  --accent: #14374a;
-}
-.nav-item.active {
-  color: #7dd3fc;
-  background: #103044;
-}
-.nav-item.active::before {
-  background: var(--primary);
-}
 .tag {
-  color: var(--tag-color, #7dd3fc);
-  background: color-mix(in srgb, var(--tag-color, #7dd3fc) 14%, transparent);
+  color: var(--tag-color, var(--primary));
+  background: color-mix(
+    in srgb,
+    var(--tag-color, var(--primary)) 14%,
+    transparent
+  );
   border: 1px solid
-    color-mix(in srgb, var(--tag-color, #7dd3fc) 25%, transparent);
+    color-mix(in srgb, var(--tag-color, var(--primary)) 25%, transparent);
 }
 .table-tags .tag button {
   opacity: 1;
@@ -102,7 +94,7 @@
 .folder-selector-options small {
   display: block;
   color: var(--muted-foreground);
-  font-size: 0.6875rem;
+  font-size: 0.75rem;
   margin-top: 3px;
 }
 .folder-selector-options > button[aria-selected="true"],
@@ -290,7 +282,7 @@
   }
   .data-table .table-file-size,
   .data-table time {
-    font-size: 0.6875rem;
+    font-size: 0.75rem;
   }
   .data-table tbody tr {
     min-height: 100px;

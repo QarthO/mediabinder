@@ -24,6 +24,10 @@ select {
 button {
   cursor: pointer;
 }
+::selection {
+  background: var(--primary);
+  color: var(--primary-foreground);
+}
 button:disabled {
   cursor: default;
 }
@@ -63,8 +67,8 @@ p {
 }
 h1 {
   font-size: 1.75rem;
-  font-weight: 580;
-  letter-spacing: -1px;
+  font-weight: 620;
+  letter-spacing: -0.035em;
   line-height: 1.3;
 }
 h2 {
@@ -80,9 +84,9 @@ h3 {
   color: var(--muted-foreground);
 }
 .eyebrow {
-  font: 0.75rem var(--font-mono);
-  color: #7e8899;
-  letter-spacing: 1.5px;
+  font: 550 0.75rem var(--font-sans);
+  color: var(--muted-foreground);
+  letter-spacing: 0.05em;
 }
 .type-control,
 .type-input {
@@ -91,4 +95,39 @@ h3 {
 .type-control-sm,
 .type-label {
   font-size: 0.8125rem;
+}
+
+.notifications[data-sonner-toaster][data-sonner-theme] {
+  --normal-bg: var(--surface-raised);
+  --normal-border: var(--input);
+  --normal-text: var(--foreground);
+  --border-radius: 0;
+  font-family: var(--font-sans);
+}
+.notifications [data-sonner-toast][data-styled="true"] {
+  gap: 10px;
+  padding: 12px 14px;
+  font-size: 0.8125rem;
+  box-shadow: 0 6px 24px #0006;
+}
+.notifications [data-sonner-toast][data-styled="true"] [data-description] {
+  color: var(--muted-foreground);
+}
+.notifications [data-sonner-toast][data-styled="true"] [data-close-button] {
+  position: static;
+  transform: none;
+  order: 1;
+  width: 26px;
+  height: 26px;
+  flex-shrink: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  color: var(--muted-foreground);
+}
+.notifications [data-sonner-toast][data-styled="true"] [data-button] {
+  border-radius: 0;
+  background: var(--primary);
+  color: var(--primary-foreground);
+  font-size: 0.75rem;
 }
