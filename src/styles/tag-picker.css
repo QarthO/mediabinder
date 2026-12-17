@@ -4,8 +4,8 @@
   right: 8px;
   width: 32px;
   height: 32px;
-  background: #0a101bdd;
-  color: #dfebfc;
+  background: var(--media-overlay);
+  color: var(--foreground);
 }
 @media (pointer: coarse) {
   .media-card > .tag-button {
@@ -13,8 +13,8 @@
     height: 40px;
   }
 }
-.icon-button.tag-button[data-populated] {
-  color: #ffffff;
+.mobile-media-actions .tag-button {
+  position: relative;
 }
 .icon-button.tag-button > span {
   position: absolute;
@@ -25,9 +25,9 @@
   background: var(--primary);
   border-radius: 50%;
 }
-.icon-button.tag-button:is(:hover, [aria-expanded="true"]) {
-  background: #0a101b;
-  color: white;
+.media-card > .tag-button:is(:hover, [aria-expanded="true"]) {
+  background: var(--background);
+  color: var(--primary);
 }
 .tag-popover[data-picker="tags"] {
   width: 20rem;
@@ -82,8 +82,12 @@
   padding: 6px 9px;
   border-bottom: 1px solid color-mix(in srgb, var(--border) 60%, transparent);
 }
-.tag-track button:hover,
-.tag-choices:not(:hover) [data-active] {
+@media (hover: hover) {
+  .tag-track button:enabled:hover {
+    background: var(--surface-raised);
+  }
+}
+[data-input="keyboard"] .tag-query:focus-within + .tag-choices [data-active] {
   background: var(--accent);
 }
 .tag-choices p {

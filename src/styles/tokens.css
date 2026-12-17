@@ -30,6 +30,7 @@
   --surface: #191b20;
   --surface-raised: #262930;
   --sidebar: #15161a;
+  --media-overlay: color-mix(in srgb, var(--background) 86%, transparent);
   --foreground: var(--brand-ice);
   --muted: #212328;
   --muted-foreground: #b5bbc7;

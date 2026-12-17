@@ -2,10 +2,12 @@
 .mobile-tag-drawer {
   padding: 0;
 }
+.mobile-tag-drawer :is(.mobile-tag-heading, .picker-search, .tag-query) {
+  background: var(--muted);
+}
 .mobile-tag-drawer .mobile-tag-heading {
   padding: 10px 40px 18px;
   border-bottom: 1px solid var(--border);
-  background: color-mix(in srgb, var(--background) 30%, transparent);
 }
 .mobile-tag-drawer .tag-options {
   padding: 12px;
@@ -15,7 +17,6 @@
   flex-shrink: 0;
   padding: 14px 12px max(14px, env(safe-area-inset-bottom));
   border-top: 1px solid var(--border);
-  background: color-mix(in srgb, var(--background) 30%, transparent);
 }
 .mobile-tag-drawer .picker-search input {
   max-width: none;
@@ -48,6 +49,9 @@
   overflow-wrap: anywhere;
 }
 @media (max-height: 550px) {
+  .mobile-tag-drawer :is(.mobile-tag-heading, .picker-search, .tag-query) {
+    background: var(--muted);
+  }
   .mobile-tag-drawer .mobile-tag-heading {
     padding-bottom: 10px;
   }
@@ -170,4 +174,9 @@
 .settings-folders .section-heading {
   flex-wrap: wrap;
   gap: 12px;
+}
+
+.drawer-media-thumbnail .thumbnail-fallback span,
+.picker-selection-summary .thumbnail-fallback span {
+  display: none;
 }

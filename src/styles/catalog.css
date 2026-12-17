@@ -1,4 +1,4 @@
-/* Media grid and cards, tags, empty states, the base table, sets, and posts. */
+/* Media grid and cards, tags, empty states, table thumbnails, sets, and posts. */
 .media-grid {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(205px, 1fr));
@@ -72,8 +72,6 @@
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  background: #242d3a;
-  color: #98acc7;
   font-size: 0.75rem;
   line-height: 18px;
   padding: 0 6px;
@@ -92,8 +90,8 @@
   display: flex;
   align-items: center;
   gap: 5px;
-  background: #0a101bdd;
-  color: #dfebfc;
+  background: var(--media-overlay);
+  color: var(--foreground);
   font: 0.75rem var(--font-mono);
   padding: 4px 6px;
 }
@@ -105,9 +103,9 @@
   align-items: center;
   gap: 4px;
   font: 0.75rem var(--font-mono);
-  background: #0e182de6;
+  background: var(--media-overlay);
   padding: 4px 6px;
-  color: #b4d1fc;
+  color: var(--primary);
 }
 .unavailable {
   position: absolute;
@@ -185,33 +183,6 @@
 }
 .active-filter {
   margin: -8px 0 16px;
-}
-.table-scroll {
-  overflow: auto;
-}
-table {
-  width: 100%;
-  border-collapse: collapse;
-  font-size: 0.8125rem;
-}
-th {
-  text-align: left;
-  font-weight: 450;
-  color: var(--muted-foreground);
-  font: 0.75rem var(--font-mono);
-  padding: 10px 12px;
-  background: var(--surface);
-}
-td {
-  padding: 12px;
-  border-bottom: 1px solid var(--border);
-  color: var(--muted-foreground);
-}
-td:first-child {
-  color: var(--foreground);
-}
-tr:hover td {
-  background: var(--surface);
 }
 .table-name {
   display: flex;

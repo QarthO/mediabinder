@@ -57,9 +57,6 @@
 .data-table tbody tr[data-selected]:hover {
   background: color-mix(in srgb, var(--accent), var(--primary) 9%);
 }
-.data-table tbody tr:hover td {
-  background: transparent;
-}
 .data-table .table-name small {
   display: flex;
   align-items: baseline;

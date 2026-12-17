@@ -9,6 +9,7 @@
   height: max(340px, calc(100dvh - 345px));
   overflow: hidden;
   border-collapse: collapse;
+  font-size: 0.8125rem;
 }
 .data-table thead {
   display: block;
@@ -152,7 +153,7 @@
   height: 36px;
   flex-shrink: 0;
 }
-.detail-dialog .icon-button:not(:disabled):hover {
+.detail-dialog .icon-button:where(:enabled):hover {
   color: var(--foreground);
   background: var(--surface-raised);
 }
@@ -418,17 +419,6 @@
   .filter-search {
     min-width: 0;
   }
-}
-
-.data-table td {
-  border-bottom: 0;
-}
-
-[data-slot="button"][data-variant="default"] {
-  color: var(--primary-foreground);
-}
-[data-slot="button"][data-variant="destructive"] {
-  color: var(--color-destructive);
 }
 @media (max-width: 760px) {
   .type-input {
