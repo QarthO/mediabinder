@@ -14,6 +14,7 @@ import { Route as AppRouteImport } from './routes/_app'
 import { Route as LoginRouteImport } from './routes/login'
 import { Route as PrivacyRouteImport } from './routes/privacy'
 import { Route as AppMediaRouteImport } from './routes/_app.media'
+import { Route as AppNotificationsRouteImport } from './routes/_app.notifications'
 import { Route as AppSetsRouteImport } from './routes/_app.sets'
 import { Route as AppSettingsRouteImport } from './routes/_app.settings'
 import { Route as ApiHealthRouteImport } from './routes/api.health'
@@ -46,6 +47,11 @@ const PrivacyRoute = PrivacyRouteImport.update({
 const AppMediaRoute = AppMediaRouteImport.update({
   id: '/media',
   path: '/media',
+  getParentRoute: () => AppRoute,
+} as any)
+const AppNotificationsRoute = AppNotificationsRouteImport.update({
+  id: '/notifications',
+  path: '/notifications',
   getParentRoute: () => AppRoute,
 } as any)
 const AppSetsRoute = AppSetsRouteImport.update({
@@ -99,6 +105,7 @@ export interface FileRoutesByFullPath {
   '/login': typeof LoginRoute
   '/privacy': typeof PrivacyRoute
   '/media': typeof AppMediaRoute
+  '/notifications': typeof AppNotificationsRoute
   '/sets': typeof AppSetsRouteWithChildren
   '/settings': typeof AppSettingsRoute
   '/api/health': typeof ApiHealthRoute
@@ -114,6 +121,7 @@ export interface FileRoutesByTo {
   '/login': typeof LoginRoute
   '/privacy': typeof PrivacyRoute
   '/media': typeof AppMediaRoute
+  '/notifications': typeof AppNotificationsRoute
   '/sets': typeof AppSetsRouteWithChildren
   '/settings': typeof AppSettingsRoute
   '/api/health': typeof ApiHealthRoute
@@ -131,6 +139,7 @@ export interface FileRoutesById {
   '/login': typeof LoginRoute
   '/privacy': typeof PrivacyRoute
   '/_app/media': typeof AppMediaRoute
+  '/_app/notifications': typeof AppNotificationsRoute
   '/_app/sets': typeof AppSetsRouteWithChildren
   '/_app/settings': typeof AppSettingsRoute
   '/api/health': typeof ApiHealthRoute
@@ -148,6 +157,7 @@ export interface FileRouteTypes {
     | '/login'
     | '/privacy'
     | '/media'
+    | '/notifications'
     | '/sets'
     | '/settings'
     | '/api/health'
@@ -163,6 +173,7 @@ export interface FileRouteTypes {
     | '/login'
     | '/privacy'
     | '/media'
+    | '/notifications'
     | '/sets'
     | '/settings'
     | '/api/health'
@@ -179,6 +190,7 @@ export interface FileRouteTypes {
     | '/login'
     | '/privacy'
     | '/_app/media'
+    | '/_app/notifications'
     | '/_app/sets'
     | '/_app/settings'
     | '/api/health'
@@ -238,6 +250,13 @@ declare module '@tanstack/react-router' {
       path: '/media'
       fullPath: '/media'
       preLoaderRoute: typeof AppMediaRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/_app/notifications': {
+      id: '/_app/notifications'
+      path: '/notifications'
+      fullPath: '/notifications'
+      preLoaderRoute: typeof AppNotificationsRouteImport
       parentRoute: typeof AppRoute
     }
     '/_app/sets': {
@@ -319,12 +338,14 @@ const AppSetsRouteWithChildren =
 
 interface AppRouteChildren {
   AppMediaRoute: typeof AppMediaRoute
+  AppNotificationsRoute: typeof AppNotificationsRoute
   AppSetsRoute: typeof AppSetsRouteWithChildren
   AppSettingsRoute: typeof AppSettingsRoute
 }
 
 const AppRouteChildren: AppRouteChildren = {
   AppMediaRoute: AppMediaRoute,
+  AppNotificationsRoute: AppNotificationsRoute,
   AppSetsRoute: AppSetsRouteWithChildren,
   AppSettingsRoute: AppSettingsRoute,
 }
