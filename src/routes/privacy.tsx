@@ -16,25 +16,32 @@ function Privacy() {
       <h2>What we access and store</h2>
       <p>
         Google sign-in provides your name, email address, and profile image. We
-        store account and session information to keep your library private, and
-        encrypted Google OAuth tokens to maintain your Drive connection.
+        store account and session information so you can switch between
+        signed-in accounts. Google sign-in does not request Drive access.
       </p>
       <p>
-        Google grants read-only access to Drive. Folder browsing lists folders
-        available to your account; syncing reads the folders you link and their
-        subfolders. We store file identifiers, names, dates, sizes, dimensions,
-        folder relationships, and the tags, sets, and post links you enter in
-        the application database.
+        The sync service account reads folders shared with it. We compare the
+        folder owner’s email with the verified Google account and scan the
+        folder and its subfolders. We store file identifiers, names, dates,
+        sizes, dimensions, folder relationships, and the tags, sets, and post
+        links you enter in the application database.
+      </p>
+      <h2>Folder invitations</h2>
+      <p>
+        Owners can invite a Google account to view and download media, including
+        items in subfolders. We store the invited address and use Resend to
+        deliver the invitation. Removing a viewer stops new access through that
+        invitation. Copies already saved on a device can remain there.
       </p>
       <h2>Shared catalog</h2>
       <p>
         Identical file contents share a catalog entry across this instance,
-        including across different users and folders. People who connect an
-        identical file or the same Drive file can see and edit its display name,
-        tags, sets, and post links. Only media available through your linked
-        folders is shown; another user’s private folder identifiers and
-        inaccessible set members are not included. Treat catalog metadata as
-        shared with other users who have the same content.
+        including across different users and folders. People who independently
+        link an identical file or the same Drive file can see and edit its
+        display name, tags, sets, and post links. Only media available through
+        your linked or invited folders is shown and another user’s private
+        folder identifiers and inaccessible set members are not included. Treat
+        catalog metadata as shared with other users who have the same content.
       </p>
       <h2>Previews and automatic sync</h2>
       <p>
@@ -67,12 +74,8 @@ function Privacy() {
         Library metadata remains stored until it is deleted by the instance
         administrator. Unlinking a folder hides its media from the active
         library and preserves existing metadata. It does not delete originals in
-        Drive. You can revoke MediaBinder’s access through{" "}
-        <a href="https://myaccount.google.com/connections">
-          your Google Account connections
-        </a>
-        ; revoking access stops future authorized Drive access but does not
-        itself erase stored metadata.
+        Drive. Remove the sync address from the folder’s Drive sharing settings
+        to revoke service account access. The next sync checks for that change.
       </p>
       <p>
         For questions or to request deletion of your account and stored

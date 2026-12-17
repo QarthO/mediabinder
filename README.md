@@ -7,17 +7,17 @@ Original images and videos stay in Drive. MediaBinder stores display names, raw 
 ## Run with Docker
 
 1. Copy `.env.example` to `.env`. Set independent random database passwords and a random `BETTER_AUTH_SECRET` of at least 32 characters (`openssl rand -hex 32`). Use the same application database password in `MYSQL_PASSWORD` and `DATABASE_URL`.
-2. Configure Google OAuth as described below.
+2. Configure [Google sign-in](#google-oauth) and [folder sync](#folder-access-and-invitations).
 3. Run `docker compose up -d --build` for production, or `pnpm dev:setup` then `pnpm dev:docker` for development with hot reload (see [Development](docs/development.md#dev-stack)).
-4. Open **http://localhost:3100**. The root is the login page; signed-in users go to `/media`. Link one or more folders in Settings. The app syncs on fresh page loads and supports manual sync.
+4. Open **http://localhost:3100**. The root is the login page; signed-in users go to `/media`. Link one or more folders in Settings. Select **Sync all** to import media.
 
-The first verified Google account becomes the superuser. Further sign-ups are rejected unless `ALLOW_SIGNUPS=true` is explicitly configured. Existing accounts can still sign in. Drive connections are scoped to each user; identical media shares catalog metadata across the instance. There is no public registration or landing page. Claim the first account before exposing a fresh instance to the internet.
+The first verified Google account becomes the superuser. Further sign-ups require a matching invitation or `ALLOW_SIGNUPS=true`. Existing accounts can still sign in. One service account reads shared folders for all users and identical media shares catalog metadata across the instance. There is no public registration or landing page. Claim the first account before exposing a fresh instance to the internet.
 
 MySQL data persists in the `mysql-data` volume. `pnpm dev:docker:down` stops a development stack without deleting its database. For a deployment behind a reverse proxy, set `MEDIABINDER_URL` to the public HTTPS origin and add its exact callback URL in Google Cloud. Keep the app and database on the private Docker network; the default host binding is loopback only.
 
 ## Kiln
 
-`kiln.yaml` builds the `Dockerfile`, routes `rien.cloud` to port `3100` with `MEDIABINDER_URL` to match, and declares the MySQL 8.4 database, named `mediabinder` with a `mediabinder` login. Creating an App from this repository in Kiln makes that database, or connects one already on its Relay, and sets the `DB_*` variables. Set the three secrets from the Coolify setup below in Hearth: `BETTER_AUTH_SECRET`, `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET`. The rest of that section applies too, with `https://rien.cloud/api/auth/callback/google` as the redirect URI.
+`kiln.yaml` builds the `Dockerfile`, routes `rien.cloud` to port `3100` with `MEDIABINDER_URL` to match, and declares the MySQL 8.4 database, named `mediabinder` with a `mediabinder` login. Creating an App from this repository in Kiln makes that database, or connects one already on its Relay, and sets the `DB_*` variables. Configure the service account and Resend in Hearth along with `BETTER_AUTH_SECRET`, `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET`. The rest of that section applies too, with `https://rien.cloud/api/auth/callback/google` as the redirect URI.
 
 ## Coolify: Dockerfile with separate MySQL
 
@@ -64,23 +64,33 @@ In a Google Cloud project:
 2. Configure Google Auth Platform branding and an External audience. For private development, leave it in Testing and add your Google account as a test user.
 3. Create a **Web application** OAuth client with redirect URI `http://localhost:3100/api/auth/callback/google` (and your deployment's corresponding HTTPS URI when needed).
 4. Put its client ID and secret in `.env` as `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET`. Recreate the web container after changing environment variables.
-5. During sign-in, approve the Drive permission as well as the identity permission.
+5. Request only standard Google identity scopes. Use the profile menu to add, switch or sign out of accounts. Up to five sessions can share a browser. The settings button beside the profile opens folder access.
 
-The app requests `drive.readonly`, plus Google's standard sign-in scopes. Google grants this permission across the account; the linked folders are an application-level import boundary, not an OAuth permission boundary. Folder selection works with shared folders accessible to your account and scans subfolders. Shortcuts are not followed. No Drive write permissions are requested.
+## Folder access and invitations
 
-Google may expire refresh tokens after seven days for External apps in Testing that request Drive scopes. Use **Settings → Reconnect Google** when needed. Public OAuth distribution/verification and a production domain are separate from this private development setup. OAuth credentials and encrypted refresh tokens must remain private; retain `BETTER_AUTH_SECRET` across restarts and back it up with the database.
+1. Create a Google service account with the Drive API enabled. Keep its key on the server. Set `GOOGLE_SERVICE_ACCOUNT_KEY_FILE` to a read-only mounted JSON key or `GOOGLE_SERVICE_ACCOUNT_KEY` to raw or base64 JSON in the web and worker environments.
+2. Configure the Google Group `sync@rien.cloud` with only the service account as a member. Every member could read all shares. Other deployments should set `GOOGLE_DRIVE_SHARE_GROUP` to their own restricted group or the service account address.
+3. Share a My Drive folder with the sync address as **Viewer**. Sign in as its owner and choose **Settings → Find shared folders**. Select the folder, then **Sync all**. You can also paste a shared folder link for verification. Drive must report a matching owner email and a share visible to the sync identity. Shared drives and folders with hidden ownership are unsupported.
+4. Set `RESEND_API_KEY` to a sending key and `RESEND_FROM` to a sender on a verified domain. The owner can then select **Share** beside a verified folder and enter a Google account email. The server checks ownership again before inviting. Each sender can send 30 invitations per hour. Failed submissions grant no access.
+5. The recipient signs in with the matching verified account to view and download media in the folder and its subfolders. No secret link is needed. Invitations give no catalog editing rights or access to Drive. An independently owned copy still carries the existing shared catalog rights. Remove a viewer in **Share** to stop new requests. Previously downloaded or cached media can remain on the device.
+
+Unlinking removes all invitations for that root and retains its curation. Remove the sync address in Drive to stop sharing there. Sync rechecks ownership and access. A confirmed loss hides files unique to that folder and removes viewer grants. Temporary API failures leave the previous scan intact.
+
+### Upgrading an existing library
+
+Back up MySQL and keep the existing `BETTER_AUTH_SECRET`. Configure the sync identity before upgrading and stop older workers during the cutover. Migration 012 hides existing media and queues fresh scans. Owners must share any previously private roots with the sync address. Their media reappears after a successful verification and scan. The worker retires old user Drive grants. Remove obsolete Google Picker keys and Drive scopes from the OAuth app. New Google sign-ins do not store OAuth tokens.
 
 ## Sync and previews
 
 - Manual sync runs in the background: the request returns as soon as the scan starts, and a bottom-right toast follows its progress (folders scanned, items found, then items saved). Progress is stored per user in `drive_sync_run`, so it survives reloads and can be watched from any tab; you can close the toast and keep working. Clicking sync while a webhook sync is running joins that run. A run whose process stops mid-sync is reported as interrupted.
 - Sync runs on demand and in response to configured webhooks. Opening the workspace reads the existing MySQL catalog without scanning Google Drive. Sync paginates Drive results and walks all linked folders and their subfolders, then reconciles in a transaction. Concurrent syncs for the same account are prevented with a MySQL lock.
 - Re-sync updates technical file metadata without overwriting your display names, tags, creation dates, sets, or post links. Media outside the linked folders is hidden from the library, search, tags, and set counts; its metadata remains intact. Unlinking a folder hides its media immediately, except items also present in another linked folder. Re-link and sync to restore it. Overlapping folders never create duplicate media. A failed Drive scan does not mark files unavailable.
-- The list supports selection, additive bulk tagging, persistent click/Enter tag popovers, removal, and sorting. Tags receive a saved random color, editable beside each sidebar tag filter. Selection resets when the search or media scope changes, but survives tag edits. Upload timestamps use Radix/shadcn tooltips; file actions open Drive or copy the original name and parent folder ID.
+- The list supports selection, additive bulk tagging, persistent click/Enter tag popovers, removal, and sorting. Tags receive a saved random color, editable beside each sidebar tag filter. Selection resets when the search or media scope changes, but survives tag edits. Upload timestamps use Radix/shadcn tooltips; file actions download the original or copy the file name.
 - Uploaded dates in the list are relative for the first 30 days, then use the browser’s local calendar date. Hover for the full local timestamp, including seconds and timezone.
 - “Uploaded to Drive” uses Drive's `createdTime`. “Date created” initially uses image capture metadata when available, otherwise the Drive creation time. You can edit it. Editor date fields display in UTC. Locally created sets have no Drive upload date or underlying Drive file; their raw name records the name they were created with.
-- Thumbnail and original endpoints require a session and check file ownership. Tokens are refreshed on the server and encrypted at rest.
+- Thumbnail and original endpoints require a session and check ownership or a current folder invitation.
 - Eligible photos warm after 180 ms of mouse hover or keyboard focus. TanStack Query shares the request with the detail viewer, with an in-memory limit of six photos, 8 MiB per photo, two concurrent downloads, and one-minute freshness/unused retention. Touch hover, data-saving/slow connections, videos, and larger photos do not trigger speculative downloads. Effect enforces streamed byte limits, cancellation, and concurrency; photo object URLs are revoked when the viewer releases them. Details show the thumbnail immediately while originals load.
-- Video originals stream through the server with backpressure, cancellation, and HTTP byte ranges. Playback/seek does not buffer the entire file or save it to disk. There is no transcoding or persistent media cache; browser codec support and Drive bandwidth/quota still apply. Unsupported formats can be opened in Drive. Video-byte caching or transcoding can be added later if needed.
+- Video originals stream through the server with backpressure, cancellation, and HTTP byte ranges. Playback/seek does not buffer the entire file or save it to disk. There is no transcoding or persistent media cache; browser codec support and Drive bandwidth/quota still apply. The viewer has a thumbnail reel, collapsible details and an original download for unsupported formats. Video-byte caching or transcoding can be added later if needed.
 
 ## Routes and folder selection
 
@@ -88,47 +98,19 @@ Google may expire refresh tokens after seven days for External apps in Testing t
 
 ## Google Drive webhooks
 
-The optional `worker` Docker service runs automatically with Compose. It uses Better Auth's encrypted Google refresh tokens on the server; it does not need an active browser session.
+The optional `worker` Docker service runs automatically with Compose. It watches changes as the sync service account and runs without an active browser session.
 
 To enable notifications after deploying:
 
 1. Set `MEDIABINDER_URL=https://your-domain.example`. The callback automatically uses `/api/drive/webhook` on that origin; no extra webhook variable is needed. Use a publicly reachable HTTPS endpoint with a trusted certificate, routed to the web service. This endpoint validates Google's channel credentials itself and must not be blocked by proxy-level login or a robots.txt disallow rule.
 2. Configure the Google OAuth callback for your deployment as described above, then redeploy the app (or recreate Compose services with `docker compose up -d --build`).
-3. Link your Drive folders and check **Settings → Automatic sync**. The worker registers watches for the user's changes feed and any shared-drive scopes containing linked folders. It checks renewal schedules and creates replacement channels before Google's maximum seven-day expiration. Old channels are stopped after replacement.
+3. Link your folders. The worker registers a watch on the sync account’s changes feed for each linked library. It checks renewal schedules and creates replacement channels before Google's maximum seven-day expiration. Old channels are stopped after replacement.
 
 Notifications are authenticated using a random per-channel token (only its hash is stored), channel/resource IDs, expiry, and message numbers. The endpoint commits a coalesced job to MySQL before acknowledging; duplicate notifications are ignored. A worker reconciles the linked folders with the same sync lock used by manual sync. Jobs survive restarts, retry with backoff, and preserve the catalog if a Drive scan fails. Notifications arriving during a sync remain queued for another pass. Registration and renewal queue a full reconciliation to cover the handshake window.
 
-The worker checks its MySQL queue every ten seconds; it **does not poll Google Drive for media changes**. Watch setup and renewal are separate scheduled API calls. The workspace preloads the stored catalog during server rendering and hydrates the same TanStack Query cache in the browser. Catalog data stays fresh for 30 seconds; returning focus to a tab or navigating with stale data refreshes MySQL data in the background without starting a Drive sync. Reloading also reads the catalog. Google notification delivery is not guaranteed; use **Sync Drive** for manual reconciliation, including local installations without webhooks. Token expiry or revoked access appears in Settings; use Reconnect Google if needed.
+The worker checks its MySQL queue every ten seconds; it **does not poll Google Drive for media changes**. Watch setup and renewal are separate scheduled API calls. The workspace preloads the stored catalog during server rendering and hydrates the same TanStack Query cache in the browser. Catalog data stays fresh for 30 seconds; returning focus to a tab or navigating with stale data refreshes MySQL data in the background without starting a Drive sync. Reloading also reads the catalog. Google notification delivery is not guaranteed; use **Sync folders** for manual reconciliation, including local installations without webhooks.
 
 For HTTP or localhost application URLs, watch registration stays disabled and manual sync still works. `DRIVE_WEBHOOK_URL` can override the derived callback, for example when using an HTTPS tunnel. Registration, early handshakes, forged/duplicate messages, renewal, queue processing, and failure retries are tested locally with simulated Google responses. Actual Google-to-server delivery requires your public domain and has not been tested locally. See [Google's push-notification guide](https://developers.google.com/workspace/drive/api/guides/push).
-
-## Shared-folder Drive access (optional)
-
-Setting a service account key switches MediaBinder to shared-folder mode. Users share folders with MediaBinder's service account (as **Viewer**), and that account reads them: syncing, thumbnails, video streaming and change watching. Sign-in then requests only Google's non-sensitive `drive.file` permission instead of `drive.readonly`, so MediaBinder never has access to the rest of a user's Drive. Without a key, the app behaves as described above.
-
-Setup, in the same Google Cloud project:
-
-1. Create a service account with no project roles, then add a key. Prefer generating the key pair yourself and uploading only the public certificate (**Keys → Add key → Upload existing key**); combine the private key and the account email into a service account JSON file kept outside the repository.
-2. Set `GOOGLE_SERVICE_ACCOUNT_KEY_FILE` to that file (mounted read-only into the containers), or `GOOGLE_SERVICE_ACCOUNT_KEY` to its JSON, raw or base64.
-3. Enable the **Google Picker API**. Create a browser API key restricted to that API and to your app's origins, and set it as `GOOGLE_PICKER_API_KEY`. Set `GOOGLE_CLOUD_PROJECT_NUMBER` to the project number.
-
-4. Recommended: give users a friendly address instead of the service account's `…iam.gserviceaccount.com` email. Create a Google Group on your domain (Cloud Identity Free is enough), allow members outside the organization, add the service account as its **only** member, and set `GOOGLE_DRIVE_SHARE_GROUP` to the group's address. MediaBinder then shows, copies and shares with the group, and the service account reads through its membership. rien.cloud uses `sync@rien.cloud`. Anyone added to the group could read every shared folder, so keep the service account its only member.
-
-Linking works three ways in **Settings → Link folder**:
-
-- **Choose a Drive folder** opens Google's picker. Google only lets an app share a folder when it may write every file inside (`appNotAuthorizedToChild`), so existing folders are shared by the user in Drive. One button copies MediaBinder's address and opens the folder in Drive; MediaBinder links the folder automatically once the share arrives.
-- **Create a new MediaBinder folder** creates an empty folder and shares it with the service account in one step; anything added to it later syncs.
-- A pasted link works for folders already shared with the service account and owned by the signed-in user.
-
-Because the service account can read every folder anyone shares with it, a user may only link a folder they chose in the picker (their `drive.file` token can see it) or own. Unlinking removes MediaBinder's share when Google allows it; otherwise the user is told to remove MediaBinder's address from the folder's sharing in Drive. Right after a share, Google can take a moment to extend it to files in subfolders; the next sync picks them up.
-
-A subfolder with limited access (one that doesn't inherit its parent's sharing in Drive) is synced through its parent only for the person who owns it; anyone else links it on its own. A linked folder MediaBinder can see but not list fails the sync instead of hiding its media.
-
-People who signed in before shared-folder mode granted `drive.readonly`. Google adds earlier grants to every later sign-in, so their consent screen would keep showing full Drive access and Google's unverified-app warning. The Drive worker revokes those old grants once; MediaBinder keeps syncing through the service account, and the next Google sign-in or **Reconnect Google** asks only for `drive.file`. In Google Cloud, list only `drive.file` and the sign-in scopes under **Google Auth Platform → Data Access**.
-
-Each MediaBinder account still sees only the folders it linked. The service account does the reading for everyone, so access is checked when a folder is linked: the user must choose it in the picker or own it. After that, MediaBinder keeps syncing it while the folder stays shared with MediaBinder's address, even if the folder's owner later removes that user's own access in Drive. Tags, names, sets and posts on identical media are shared across accounts as described under **Shared catalog and inbox**.
-
-The linking rules are covered by `src/lib/shared-folders.mysql.test.ts`, with mocked Google responses. `scripts/try-shared-folder-link.ts` is a manual check, not a test: it exercises the share, link, sync and unlink path against real Google APIs for the first signed-in user, and creates and deletes a temporary folder in that user's Drive.
 
 ## Observability
 
@@ -173,7 +155,7 @@ Each thumbnail response includes `Server-Timing` for duration and cache reuse. E
 
 ### Production OAuth and request handling
 
-Set Google Auth Platform's homepage to your `MEDIABINDER_URL` and privacy-policy URL to `/privacy` on that origin. Deploy the privacy page before switching Audience to **In production**, then reconnect Google to replace Testing-mode authorization. Production status does not remove Google's unverified-app warning.
+Set Google Auth Platform's homepage to your `MEDIABINDER_URL` and privacy-policy URL to `/privacy` on that origin. Deploy the privacy page before switching Audience to **In production**, then check the sign-in flow with the deployed callback.
 
 Library JSON requests and Google Drive JSON/watch requests use Effect HttpClient with a 30-second timeout, cancellation and tagged errors. Mutations are not automatically retried. Video proxy requests retain the incoming request signal for the entire streamed response. Drive request counts and durations are exported as metrics (`mediabinder.drive.api.requests`), not as a span per request.
 
@@ -183,7 +165,7 @@ The login button uses Google's unmodified pre-approved asset; see `public/google
 
 Migration 004 separates Drive copies from catalog metadata. Sync requests Google's `sha256Checksum`: byte-identical images/videos share one catalog entry across the entire instance, regardless of filename, folder, or user. No original file download is needed to compute a hash. When a checksum is unavailable, only the same Drive file ID is matched; similar-looking or re-encoded media is not deduplicated.
 
-Each user sees one row per accessible catalog entry, with a copy count when multiple Drive files match. Folder filtering includes all of that user's linked sources for the entry. Previews use a Drive copy accessible through that user's own connection. Tags, tag colors, display names, dates, set memberships and post links are shared; another user's inaccessible media and private folder IDs are not returned. Sets become visible to collaborators through shared members, and their counts/covers include only accessible members. Empty sets remain visible to their creator. Any collaborator with access to a shared set can edit or delete it.
+Each user sees one row per accessible catalog entry, with a copy count when multiple Drive files match. Folder filtering includes all of that user's linked sources for the entry. Previews use an available copy in an owned or invited folder. The following catalog collaboration rules apply to independently linked copies. Tags, tag colors, display names, dates, set memberships and post links are shared; another user's inaccessible media and private folder IDs are not returned. Sets become visible to collaborators through shared members, and their counts/covers include only accessible members. Empty sets remain visible to their creator. Any collaborator with access to a shared set can edit or delete it.
 
 Existing metadata is backfilled before syncing. On consolidation, the earliest cataloged entry wins conflicting names/dates (ID breaks ties); tags, memberships and posts are combined. Superseded catalog records retain their previous metadata for recovery in the database. Checksum consolidation occurs on the next sync, not during the SQL migration. A Drive file whose checksum changes gets a separate catalog entry, leaving the old content's curation intact.
 

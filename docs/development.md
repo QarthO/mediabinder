@@ -70,10 +70,7 @@ The bypass needs `MEDIABINDER_ENVIRONMENT=dev` and a `NODE_ENV` other than
 The developer has a real `user` row, made when the stack starts. It is the
 workspace owner and superuser when nobody owns the workspace yet. The stack
 sets `ALLOW_SIGNUPS=true`, so a real Google account can still sign in as a
-regular user. Signing out clears the cookie. The developer has no Google OAuth
-token: in shared-folder mode Drive reads use the service account, but the
-Google Picker, creating a folder and sharing need a real Google sign-in and
-fail with a reconnect message for the developer.
+regular user. Signing out clears the cookie. The bypass represents one development account. Use real Google sessions to test switching. Only the configured development fixture can bypass Drive ownership checks during a scan. Inviting viewers requires a matching verified Google owner and the Resend settings described in the [deployment guide](../README.md#folder-access-and-invitations).
 
 **Prelinked folder.** Put the service account's key path in
 `GOOGLE_SERVICE_ACCOUNT_KEY_HOST_FILE` (a path on your machine; quote it if it
