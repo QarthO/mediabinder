@@ -6,41 +6,61 @@
 .censor-root {
   display: contents;
 }
+/* Two independent targets, one painted surface for every interaction. */
 .censor-control {
   display: flex;
   flex-shrink: 0;
+  height: 36px;
+  outline: 1px solid color-mix(in oklab, var(--input) 90%, transparent);
+  outline-offset: -1px;
+  background: color-mix(in oklab, var(--input) 20%, transparent);
+  color: color-mix(in oklab, var(--foreground) 90%, transparent);
 }
-/* Both halves press together, including the popover trigger. */
-.censor-control > button:active {
-  translate: none;
-  transform: none;
-  scale: none;
+.censor-control > button {
+  display: grid;
+  place-items: center;
+  color: inherit;
+  background: transparent;
+}
+.censor-control .thumbnail-blur-toggle {
+  width: 36px;
+}
+.censor-control .censor-strength-trigger {
+  width: 20px;
+}
+.detail-header .censor-control {
+  outline-color: transparent;
+  background: transparent;
+  color: var(--muted-foreground);
+}
+.detail-header .thumbnail-blur-toggle {
+  width: 2rem;
+}
+.censor-control:is(:hover, :has(> [aria-expanded="true"])) {
+  background: var(--accent);
+  outline-color: color-mix(in oklab, var(--primary) 35%, transparent);
+  color: var(--foreground);
+}
+.censor-control[data-censored] {
+  background: var(--accent);
+  outline-color: var(--primary);
+  color: var(--primary);
+}
+.censor-control:has(> button:active) {
+  background: color-mix(in oklab, var(--primary) 24%, var(--accent));
+  outline-color: var(--primary);
 }
 @media (prefers-reduced-motion: no-preference) {
   .censor-control {
-    transition: transform 110ms ease-out;
+    transition:
+      transform 110ms ease-out,
+      background-color 110ms,
+      outline-color 110ms,
+      color 110ms;
   }
   .censor-control:has(> button:active) {
     transform: scale(0.94);
   }
-}
-.library-toolbar .thumbnail-blur-toggle {
-  width: 36px;
-  flex-shrink: 0;
-}
-.censor-control .thumbnail-blur-toggle {
-  border-right-width: 0;
-}
-/* One button: the eye and the caret share the outer border, no divider. */
-.censor-control .censor-strength-trigger {
-  width: 20px;
-  padding: 0;
-  flex-shrink: 0;
-  border-left-width: 0;
-}
-.censor-control .censor-strength-trigger svg {
-  width: 14px;
-  height: 14px;
 }
 .censor-popover {
   width: 200px;
@@ -62,9 +82,7 @@
   color: var(--muted-foreground);
   font: 0.75rem var(--font-mono);
 }
-.thumbnail-blur-toggle[aria-pressed="true"],
-.duplicates-toggle[aria-pressed="true"],
-.censor-control[data-censored] .censor-strength-trigger {
+.duplicates-toggle[aria-pressed="true"] {
   color: var(--primary);
   border-color: var(--primary);
   background: var(--accent);
@@ -85,9 +103,8 @@
   }
   .library-toolbar .thumbnail-blur-toggle {
     width: 40px;
-    height: 40px;
   }
-  .censor-control .censor-strength-trigger {
+  .library-toolbar .censor-control {
     height: 40px;
   }
 }

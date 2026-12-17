@@ -2,7 +2,6 @@ import { useEffect, useRef } from "react"
 import { Popover } from "radix-ui"
 import { ChevronDown, Eye, EyeOff } from "lucide-react"
 import { censorSteps } from "@/lib/workspace-preferences"
-import { Button } from "./ui/button"
 
 // The censor toggle with a caret that opens the blur-strength slider. Dragging
 // only previews: `onPreview` writes the CSS variable straight to the DOM, and
@@ -22,27 +21,26 @@ export function CensorControl({
 }) {
   return (
     <div className="censor-control" data-censored={censored || undefined}>
-      <Button
+      <button
+        type="button"
         className="thumbnail-blur-toggle"
-        variant="outline"
-        size="icon"
         aria-label="Censor media"
         aria-pressed={censored}
         title={censored ? "Uncensor media" : "Censor media"}
         onClick={onToggle}
       >
-        {censored ? <EyeOff /> : <Eye />}
-      </Button>
+        {censored ? <EyeOff size="1rem" /> : <Eye size="1rem" />}
+      </button>
       <Popover.Root>
         <Popover.Trigger asChild>
-          <Button
+          <button
+            type="button"
             className="censor-strength-trigger"
-            variant="outline"
             aria-label="Blur strength"
             title="Blur strength"
           >
-            <ChevronDown />
-          </Button>
+            <ChevronDown size={14} />
+          </button>
         </Popover.Trigger>
         <Popover.Portal>
           <Popover.Content
