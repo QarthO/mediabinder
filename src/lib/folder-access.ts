@@ -72,6 +72,16 @@ export function effectiveGrant({
   }
 }
 
-export function canEditMember(folder: FolderAccess, member: FolderMember) {
+export function canEditMember(folder: AccessFolder, member: FolderMember) {
   return folder.owner || (folder.canManage && !member.canManage)
+}
+
+export type AccessFolder = Omit<FolderAccess, "members">
+export type AccessRow =
+  | (FolderMember & { folder: AccessFolder; folderName: string })
+  | AccessEvent
+export type AccessPage = {
+  rows: AccessRow[]
+  next: number | null
+  counts?: { total: number; users: number; canInvite: boolean }
 }

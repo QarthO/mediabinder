@@ -1,0 +1,328 @@
+.settings-shell:has(.access-settings) {
+  height: calc(100dvh - 57px);
+  overflow: hidden;
+}
+.settings-sections:has(.access-settings) {
+  min-height: 0;
+}
+.settings-panel.access-settings {
+  display: flex;
+  flex: 1 1 0;
+  flex-direction: column;
+  min-height: 0;
+  overflow: hidden;
+}
+.settings-panel.access-settings > header {
+  display: grid;
+  grid-template-columns: minmax(0, 23rem) auto;
+  align-items: center;
+  justify-content: space-between;
+  height: 56px;
+  padding: 0 14px;
+  flex: none;
+}
+.access-settings .filter-search {
+  min-width: 0;
+  width: 100%;
+  height: 32px;
+  padding: 0 0.65rem;
+  background: var(--background);
+  border: 1px solid var(--input);
+}
+.access-settings .filter-search:focus-within {
+  border-color: var(--primary);
+}
+.access-settings .filter-search > svg {
+  flex: none;
+}
+.access-settings .filter-search input {
+  font-size: 0.8125rem;
+}
+.access-settings header > button {
+  height: 32px;
+}
+.access-settings .data-table-frame {
+  flex: 1;
+  min-height: 0;
+  border: 0;
+}
+.access-table {
+  height: 100%;
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  font-size: 0.8125rem;
+}
+.access-table thead,
+.access-sort {
+  height: 38px;
+  flex: none;
+  background: var(--surface-raised);
+  border-bottom: 1px solid var(--border);
+  font-size: 0.75rem;
+  font-weight: 500;
+  color: var(--muted-foreground);
+}
+.access-table tr:not(.table-spacer, .access-empty) {
+  display: grid;
+  grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr) minmax(
+      145px,
+      0.7fr
+    ) 68px;
+  align-items: center;
+  gap: 16px;
+  padding: 0 16px;
+  width: 100%;
+}
+.access-table thead tr {
+  height: 100%;
+}
+.access-table th {
+  text-align: left;
+  font-weight: inherit;
+}
+.access-table th button,
+.access-sort button,
+.access-sort label,
+.access-role,
+.access-event,
+.access-location {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}
+.access-table th button:hover,
+.access-table th[aria-sort],
+.access-sort button:hover {
+  color: var(--foreground);
+}
+.access-table th[aria-sort] svg {
+  color: var(--primary);
+}
+.access-table tbody {
+  display: block;
+  position: relative;
+  overflow: auto;
+  min-height: 0;
+  flex: 1;
+  overscroll-behavior: contain;
+}
+.access-table .table-spacer {
+  display: block;
+  pointer-events: none;
+}
+.access-table tbody tr[data-index] {
+  position: absolute;
+  inset: 0 0 auto;
+  border-bottom: 1px solid var(--border);
+  color: var(--muted-foreground);
+}
+.access-table tbody tr:has(.access-edit) {
+  cursor: pointer;
+}
+.access-table tbody tr[data-index]:is(:hover, :focus-within) {
+  background: var(--muted);
+}
+.access-table td,
+.access-table strong,
+.access-location span,
+.access-table time,
+.access-table td[data-column="actor"] span {
+  display: block;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.access-table td[data-column="actions"] {
+  overflow: visible;
+}
+.access-table strong {
+  font-weight: 510;
+  color: var(--foreground);
+}
+.access-table svg {
+  flex: none;
+}
+.access-table .access-actions {
+  gap: 4px;
+}
+.access-actions button:hover {
+  color: var(--primary);
+  background: var(--accent);
+}
+.access-actions button:has(.text-destructive):hover {
+  background: color-mix(in srgb, var(--destructive) 12%, transparent);
+}
+.access-role {
+  width: fit-content;
+  font-size: 0.77rem;
+  font-weight: 500;
+  color: var(--foreground);
+}
+.access-role svg {
+  color: var(--muted-foreground);
+}
+.access-role[data-role="Admin"] svg,
+.access-event svg {
+  color: var(--primary);
+}
+.access-role span {
+  font-variant-numeric: tabular-nums;
+  color: var(--muted-foreground);
+  font-size: 0.7rem;
+  background: var(--surface-raised);
+  border: 1px solid var(--border);
+  padding: 0 4px;
+}
+.access-settings[data-kind="activity"] tr:not(.table-spacer, .access-empty) {
+  grid-template-columns: 100px minmax(0, 1.1fr) minmax(0, 1fr) 140px minmax(
+      0,
+      1fr
+    ) 155px;
+}
+.access-event {
+  color: var(--foreground);
+}
+.access-event[data-operation="removed"] svg {
+  color: var(--destructive);
+}
+.access-table time {
+  font-size: 0.75rem;
+  font-variant-numeric: tabular-nums;
+}
+.access-settings footer,
+.access-sort {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 16px;
+}
+.access-settings footer {
+  flex: none;
+  height: 35px;
+  border-top: 1px solid var(--border);
+  background: var(--surface-raised);
+  font-size: 0.75rem;
+  color: var(--muted-foreground);
+  font-variant-numeric: tabular-nums;
+}
+.access-settings footer button {
+  color: var(--primary);
+}
+.access-table .access-empty {
+  display: grid;
+  place-items: center;
+  height: 100%;
+  color: var(--muted-foreground);
+}
+.access-sort {
+  display: none;
+}
+.access-sort select {
+  font: inherit;
+  color: var(--foreground);
+  height: 26px;
+  padding-inline: 5px;
+}
+@container (width < 910px) {
+  .access-settings[data-kind="activity"] .access-sort {
+    display: flex;
+  }
+  .access-settings[data-kind="activity"] thead {
+    display: none;
+  }
+  .access-settings[data-kind="activity"]
+    tr[data-index]:not(.table-spacer, .access-empty) {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) 155px;
+    grid-template-areas: "email actor operation" "folderName permissions createdAt";
+    align-content: center;
+    row-gap: 5px;
+  }
+  .access-settings[data-kind="activity"] td[data-column="email"] {
+    grid-area: email;
+  }
+  .access-settings[data-kind="activity"] td[data-column="actor"] {
+    grid-area: actor;
+  }
+  .access-settings[data-kind="activity"] td[data-column="actor"] span::before {
+    content: "By ";
+  }
+  .access-settings[data-kind="activity"] td[data-column="operation"] {
+    grid-area: operation;
+  }
+  .access-settings[data-kind="activity"] td[data-column="createdAt"] {
+    grid-area: createdAt;
+  }
+  .access-settings[data-kind="activity"] td[data-column="folderName"] {
+    grid-area: folderName;
+  }
+  .access-settings[data-kind="activity"] td[data-column="permissions"] {
+    grid-area: permissions;
+  }
+}
+@container (width < 660px) {
+  .access-settings .access-sort {
+    display: flex;
+  }
+  .access-settings thead {
+    display: none;
+  }
+  .settings-panel.access-settings > header,
+  .access-settings .access-sort,
+  .access-settings footer {
+    padding-inline: 10px;
+  }
+  .access-settings[data-kind="users"]
+    tr[data-index]:not(.table-spacer, .access-empty) {
+    grid-template-columns: minmax(0, 1fr) max-content 62px;
+    grid-template-rows: 1fr 1fr;
+    column-gap: 8px;
+    row-gap: 0;
+    padding: 6px 10px;
+  }
+  .access-table td[data-column="actions"] {
+    grid-column: 3;
+    grid-row: 1/3;
+  }
+  .access-settings[data-kind="users"] td[data-column="email"] {
+    grid-column: 1/3;
+  }
+  .access-table td[data-column="folderName"] {
+    font-size: 0.75rem;
+  }
+  .access-settings[data-kind="activity"]
+    tr[data-index]:not(.table-spacer, .access-empty) {
+    grid-template-columns: minmax(0, 1fr) minmax(112px, auto);
+    grid-template-areas: "email operation" "folderName permissions" "actor createdAt";
+    gap: 2px 6px;
+    padding: 0 10px;
+    font-size: 0.73rem;
+  }
+  .access-settings[data-kind="activity"] td[data-column="operation"],
+  .access-settings[data-kind="activity"] td[data-column="permissions"] {
+    justify-self: end;
+  }
+  .access-settings[data-kind="activity"] time {
+    font-size: 0.67rem;
+    text-align: right;
+  }
+  .access-settings[data-kind="activity"] td[data-column="actor"] {
+    font-size: 0.68rem;
+  }
+}
+@container (width < 390px) {
+  .settings-panel.access-settings > header > button span {
+    display: none;
+  }
+  .settings-panel.access-settings > header > button {
+    width: 32px;
+  }
+  .access-settings .access-sort {
+    font-size: 0.7rem;
+  }
+  .access-settings .access-sort label,
+  .access-settings .access-sort button {
+    gap: 4px;
+  }
+}

@@ -332,3 +332,25 @@ const PermissionLine = memo(function PermissionLine({
     </label>
   )
 })
+
+// Older and custom grants store permissions, not the preset they started from.
+// Compare with the nearest non-admin preset so only real admins wear that label.
+export function roleSummary(member: FolderMember) {
+  const keys = selected(member)
+  const role = roleName(keys)
+  if (role !== "Custom") return { role, delta: "" }
+  const choices = presets
+    .filter((preset) => preset.name === "Editor" || preset.name === "Viewer")
+    .map((preset) => {
+      const removed = preset.keys.filter((k) => !keys.has(k)).length
+      const added = keys.size - preset.keys.length + removed
+      return {
+        role: preset.name,
+        changes: removed + added,
+        delta: [added ? `+${added}` : "", removed ? `−${removed}` : ""]
+          .filter(Boolean)
+          .join(" "),
+      }
+    })
+  return choices[0].changes < choices[1].changes ? choices[0] : choices[1]
+}

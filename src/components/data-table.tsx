@@ -15,7 +15,6 @@ import {
   memo,
   useCallback,
   useMemo,
-  useRef,
   useState,
   useSyncExternalStore,
   type ReactNode,
@@ -30,19 +29,8 @@ import {
   type SortingState,
   type Table,
 } from "@tanstack/react-table"
-import {
-  observeElementRect,
-  useVirtualizer,
-  type VirtualizerOptions,
-} from "@tanstack/react-virtual"
-import {
-  ArrowDown,
-  ArrowUp,
-  ArrowUpDown,
-  X,
-  Download,
-  MoreHorizontal,
-} from "lucide-react"
+import { VirtualTable, SortHeader } from "./virtual-table"
+import { X, Download, MoreHorizontal } from "lucide-react"
 import { useMutation, useQueryClient } from "@tanstack/react-query"
 import { toast } from "./ui/sonner"
 import { action } from "@/lib/api"
@@ -310,84 +298,40 @@ function DataTableView({
   const mobile = useMobile()
   const meta = table.options.meta!
   const selectionMode = meta.selectionMode
-  const body = useRef<HTMLTableSectionElement>(null)
-  const [scrollbar, setScrollbar] = useState(0)
-  const rows = table.getRowModel().rows
-  const bodyRef = useCallback(
-    (element: HTMLTableSectionElement | null) => {
-      body.current = element
-      if (element) element.scrollTop = 0
-    },
-    [resetKey, sorting]
-  )
-  const observeRect = useCallback<
-    VirtualizerOptions<
-      HTMLTableSectionElement,
-      HTMLTableRowElement
-    >["observeElementRect"]
-  >(
-    (instance, notify) =>
-      observeElementRect(instance, (rect) => {
-        const element = instance.scrollElement
-        if (element) setScrollbar(element.offsetWidth - element.clientWidth)
-        notify(rect)
-      }),
-    []
-  )
-  const virtual = useVirtualizer({
-    // Render the first screen during SSR, then measure the real scroll area.
-    initialRect: { width: 0, height: 720 },
-    count: rows.length,
-    getScrollElement: () => body.current,
-    observeElementRect: observeRect,
-    estimateSize: () => (mobile ? 76 : 96),
-    getItemKey: (index) => rows[index].id,
-    overscan: 8,
-  })
   return (
-    <div className="data-table-frame">
-      <table
-        className={`data-table ${mobile ? "mobile-media-table" : ""}`}
-        aria-label="Media"
-        aria-rowcount={rows.length + 1}
-      >
-        <thead style={{ paddingInlineEnd: scrollbar }}>
-          {table.getHeaderGroups().map((group) => (
-            <tr key={group.id}>
-              {group.headers.map((header) => (
-                <TableHeaderCell
-                  key={header.id}
-                  table={table}
-                  header={header}
-                />
-              ))}
-            </tr>
+    <VirtualTable
+      rows={table.getRowModel().rows}
+      resetKey={JSON.stringify([resetKey, sorting])}
+      label="Media"
+      className={`data-table ${mobile ? "mobile-media-table" : ""}`}
+      rowHeight={mobile ? 76 : 96}
+      header={table.getHeaderGroups().map((group) => (
+        <tr key={group.id}>
+          {group.headers.map((header) => (
+            <TableHeaderCell key={header.id} table={table} header={header} />
           ))}
-        </thead>
-        <tbody ref={bodyRef} tabIndex={0} aria-label="Scrollable media rows">
-          <TableSpacer
-            table={table}
-            height={virtual.getTotalSize()}
-            columns={table.getAllLeafColumns().length}
-          />
-          {virtual.getVirtualItems().map((item) => {
-            const row = rows[item.index]
-            return (
-              <MediaTableRowBoundary
-                key={row.id}
-                row={row}
-                meta={meta}
-                mobile={mobile}
-                selectionMode={selectionMode}
-                index={item.index}
-                start={item.start}
-                measureElement={virtual.measureElement}
-              />
-            )
-          })}
-        </tbody>
-      </table>
-    </div>
+        </tr>
+      ))}
+      spacer={(height) => (
+        <TableSpacer
+          table={table}
+          height={height}
+          columns={table.getAllLeafColumns().length}
+        />
+      )}
+      renderRow={(row, index, start, measureElement) => (
+        <MediaTableRowBoundary
+          key={row.id}
+          row={row}
+          meta={meta}
+          mobile={mobile}
+          selectionMode={selectionMode}
+          index={index}
+          start={start}
+          measureElement={measureElement}
+        />
+      )}
+    />
   )
 }
 
@@ -417,31 +361,14 @@ const TableHeaderCell = memo(
         source={table.atoms.sorting}
         selector={() => header.column.getIsSorted()}
       >
-        {(sorted) => {
-          const Icon =
-            sorted === "asc"
-              ? ArrowUp
-              : sorted === "desc"
-                ? ArrowDown
-                : ArrowUpDown
-          return (
-            <th
-              scope="col"
-              aria-sort={
-                sorted === "asc"
-                  ? "ascending"
-                  : sorted === "desc"
-                    ? "descending"
-                    : undefined
-              }
-            >
-              <button onClick={header.column.getToggleSortingHandler()}>
-                <FlexRender header={header} />
-                <Icon size={14} />
-              </button>
-            </th>
-          )
-        }}
+        {(sorted) => (
+          <SortHeader
+            sorted={sorted}
+            onClick={header.column.getToggleSortingHandler()}
+          >
+            <FlexRender header={header} />
+          </SortHeader>
+        )}
       </Subscribe>
     )
   },

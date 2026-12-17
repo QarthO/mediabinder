@@ -1,8 +1,11 @@
+import { z } from "zod"
 import {
   effectiveGrant,
   type FolderPermissions,
   type FolderAccess,
   type AccessEvent,
+  type AccessFolder,
+  type AccessPage,
 } from "./folder-access"
 import { Effect } from "effect"
 import type { RowDataPacket } from "mysql2/promise"
@@ -102,26 +105,138 @@ export const folderAccess = Effect.fn("Invitations.list")(function* (
   return [...roots.values()]
 })
 
-export const accessActivity = Effect.fn("Invitations.activity")(function* (
-  userId: string
+const orders = {
+  email: "entry.email",
+  folderName: "f.folder_name",
+  permissions:
+    "(JSON_LENGTH(entry.rights) + entry.can_invite + entry.can_remove + entry.can_manage)",
+  actor: "entry.actor",
+  operation: "entry.operation",
+  createdAt: "entry.created_at",
+}
+export const accessPageInput = z
+  .object({
+    kind: z.enum(["users", "activity"]),
+    sort: z.enum([
+      "email",
+      "folderName",
+      "permissions",
+      "actor",
+      "operation",
+      "createdAt",
+    ]),
+    desc: z.boolean(),
+    search: z.string().trim().max(255),
+    offset: z.number().int().min(0).max(4294967295),
+  })
+  .refine(
+    ({ kind, sort }) =>
+      kind === "activity" ||
+      sort === "email" ||
+      sort === "folderName" ||
+      sort === "permissions"
+  )
+
+export const accessPage = Effect.fn("Invitations.page")(function* (
+  userId: string,
+  input: z.infer<typeof accessPageInput>
 ) {
   const db = yield* Database
-  const rows = yield* db.queryRows<RowDataPacket & AccessEvent>(
-    "invitations.activity",
-    `SELECT e.id,f.folder_name AS folderName,e.actor,e.email,e.rights,e.operation,e.can_manage AS canManage,e.can_invite AS canInvite,
-      e.can_remove AS canRemove,e.created_at AS createdAt
-    ${scope}
-    JOIN folder_access_event e ON f.user_id=e.owner_id AND f.folder_id=e.folder_id
-    WHERE ${authorized} AND (actor.id=f.user_id OR mine.can_manage)
-    ORDER BY e.id DESC LIMIT 100`,
-    [userId]
+  const { offset, search, desc, sort } = input
+  const history = input.kind === "activity"
+  const limit = 50
+  const source = history ? "folder_access_event" : "folder_invites"
+  const fields = history
+    ? ["entry.email", "f.folder_name", "entry.actor", "entry.operation"]
+    : ["entry.email", "f.folder_name"]
+  const match = search
+    ? " AND (" +
+      fields
+        .map(
+          (field) => `LOCATE(LOWER(?),LOWER(CONVERT(${field} USING utf8mb4)))>0`
+        )
+        .join(" OR ") +
+      ")"
+    : ""
+  const params = search ? [userId, ...fields.map(() => search)] : [userId]
+  const from = `${scope} JOIN ${source} entry ON entry.owner_id=f.user_id AND entry.folder_id=f.folder_id
+ WHERE ${authorized} ${history ? "AND (actor.id=f.user_id OR mine.can_manage)" : ""}${match}`
+  let counts: AccessPage["counts"]
+  if (!offset) {
+    const [summary] = yield* db.queryRows<
+      RowDataPacket & NonNullable<AccessPage["counts"]>
+    >(
+      "invitations.count",
+      `SELECT COUNT(*) AS total,${history ? "0" : "COUNT(DISTINCT entry.email)"} AS users,
+ ${history ? "FALSE" : `EXISTS(SELECT 1 ${scope} WHERE ${authorized} AND (actor.id=f.user_id OR mine.can_invite))`} AS canInvite
+ ${from}`,
+      history ? params : [userId, ...params]
+    )
+    counts = {
+      total: summary.total,
+      users: summary.users,
+      canInvite: !!summary.canInvite,
+    }
+  }
+  const detail = history
+    ? "entry.id,entry.actor,entry.operation,entry.created_at AS createdAt"
+    : `f.user_id AS ownerId,f.folder_id AS folderId,actor.id=f.user_id AS owner,
+ mine.can_invite AS invite,mine.can_remove AS removal,mine.can_manage AS manage`
+  // Every sort has a unique tie-breaker, including entries sharing a timestamp.
+  const direction = desc ? "DESC" : "ASC"
+  const tie = history
+    ? `entry.id ${direction}`
+    : "entry.email,entry.owner_id,entry.folder_id"
+  const records = yield* db.queryRows<
+    RowDataPacket &
+      AccessEvent &
+      Pick<AccessFolder, "owner" | "ownerId" | "folderId"> & {
+        invite: boolean
+        removal: boolean
+        manage: boolean
+      }
+  >(
+    "invitations.page",
+    `SELECT ${detail},f.folder_name AS folderName,entry.email,entry.rights,entry.can_invite AS canInvite,
+ entry.can_remove AS canRemove,entry.can_manage AS canManage ${from}
+ ORDER BY ${orders[sort]} ${direction},${tie} LIMIT ? OFFSET ?`,
+    [...params, limit + 1, offset]
   )
-  return rows.map((row) => ({
-    ...row,
-    canManage: !!row.canManage,
-    canInvite: !!row.canInvite,
-    canRemove: !!row.canRemove,
-  }))
+  const rows = records.slice(0, limit).map((row) => {
+    const member = {
+      email: row.email,
+      rights: row.rights,
+      canInvite: !!row.canInvite,
+      canRemove: !!row.canRemove,
+      canManage: !!row.canManage,
+      folderName: row.folderName,
+    }
+    if (history)
+      return {
+        ...member,
+        id: row.id,
+        actor: row.actor,
+        operation: row.operation,
+        createdAt: row.createdAt,
+      }
+    return {
+      ...member,
+      folder: {
+        ownerId: row.ownerId,
+        folderName: row.folderName,
+        folderId: row.folderId,
+        owner: !!row.owner,
+        canManage: !!(row.owner || row.manage),
+        canInvite: !!(row.owner || row.invite),
+        canRemove: !!(row.owner || row.removal),
+      },
+    }
+  })
+  return {
+    rows,
+    counts,
+    next: records.length > limit ? offset + limit : null,
+  } satisfies AccessPage
 })
 
 const chargeInvite = Effect.fnUntraced(function* (
