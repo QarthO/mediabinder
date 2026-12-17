@@ -4,6 +4,7 @@ import { SetCard } from "./set-card"
 import { filterSets } from "@/lib/set-filters"
 import { hasDuplicates, reclaimableBytes } from "@/lib/duplicates"
 import { bytes } from "@/lib/utils"
+import { ActiveFilters } from "./active-filters"
 import { LibraryFilters } from "./library-filters"
 import { MediaGrid } from "./media-grid"
 import { useMediaPreviewIntent } from "@/lib/media-preview"
@@ -611,9 +612,9 @@ function WorkspaceContent({
           <span className="muted">Library</span>
           <ChevronRight size={13} />
           <span className="breadcrumb">{title}</span>
-          {page === "all" && (
+          {page === "all" && (mobile || view === "grid") && (
             <Button
-              className={`header-select ${view === "list" ? "mobile-only-selection" : ""}`}
+              className="header-select"
               variant="outline"
               aria-pressed={selectionMode}
               onClick={() => {
@@ -676,6 +677,7 @@ function WorkspaceContent({
                 onClose={closeSearch}
               />
               <LibraryFilters
+                mobile={mobile}
                 sortLabel={page === "sets" ? "Sort sets" : "Sort media"}
                 mediaType={mediaType}
                 setMediaType={setMediaType}
@@ -743,30 +745,66 @@ function WorkspaceContent({
             </>
           ) : (
             <>
-              {selectedTags.length > 0 && (
-                <div className="active-filter">
-                  {selectedTags.map((tag) => (
-                    <span
-                      key={tag}
-                      className="tag"
-                      style={tagStyle(data.tag_colors[tag])}
-                    >
-                      {tag}
-                      <button
-                        aria-label={`Clear ${tag} filter`}
-                        onClick={() =>
-                          setSelectedTags(
-                            selectedTags.filter((value) => value !== tag)
-                          )
-                        }
+              {view === "list" ? (
+                <ActiveFilters
+                  tags={selectedTags}
+                  colors={data.tag_colors}
+                  folders={selectedFolders}
+                  sources={data.workspace.sources}
+                  search={search}
+                  mediaType={mediaType}
+                  catalogStatus={catalogStatus}
+                  setName={
+                    setFilter
+                      ? (data.sets.find((set) => set.id === setFilter)
+                          ?.display_name ?? "Set")
+                      : undefined
+                  }
+                  duplicatesOnly={duplicatesOnly}
+                  onTags={setSelectedTags}
+                  onFolders={(folders) =>
+                    void navigate({
+                      to: pathname as "/media",
+                      search: { folders },
+                    })
+                  }
+                  clearSearch={clearSearch}
+                  clearType={() => setMediaType("all")}
+                  clearStatus={() => setCatalogStatus("all")}
+                  clearSet={() => setSetFilter("")}
+                  clearDuplicates={() => setDuplicatesOnly(false)}
+                  total={items.length}
+                  summary={
+                    duplicatesOnly &&
+                    items.length > 0 && <DuplicatesSummary items={items} />
+                  }
+                />
+              ) : (
+                selectedTags.length > 0 && (
+                  <div className="active-filter">
+                    {selectedTags.map((tag) => (
+                      <span
+                        key={tag}
+                        className="tag"
+                        style={tagStyle(data.tag_colors[tag])}
                       >
-                        <X size={11} />
-                      </button>
-                    </span>
-                  ))}
-                </div>
+                        {tag}
+                        <button
+                          aria-label={`Clear ${tag} filter`}
+                          onClick={() =>
+                            setSelectedTags(
+                              selectedTags.filter((value) => value !== tag)
+                            )
+                          }
+                        >
+                          <X size={11} />
+                        </button>
+                      </span>
+                    ))}
+                  </div>
+                )
               )}
-              {duplicatesOnly && items.length > 0 && (
+              {view === "grid" && duplicatesOnly && items.length > 0 && (
                 <DuplicatesSummary items={items} />
               )}
               <MediaStage

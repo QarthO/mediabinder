@@ -161,11 +161,6 @@ tbody[aria-label="Scrollable media rows"]:focus-visible {
     display: none;
   }
 }
-@media (min-width: 761px) {
-  .header-select.mobile-only-selection {
-    display: none;
-  }
-}
 .sync-progress {
   display: grid;
   gap: 7px;

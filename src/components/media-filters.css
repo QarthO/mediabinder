@@ -1,0 +1,140 @@
+.media-kind-switch {
+  display: flex;
+  align-items: stretch;
+  flex: none;
+  height: 36px;
+  padding: 2px;
+  border: 1px solid var(--border);
+}
+.media-kind-switch button {
+  width: 32px;
+  display: grid;
+  place-items: center;
+  color: var(--muted-foreground);
+}
+.media-kind-switch button:hover {
+  color: var(--foreground);
+  background: var(--muted);
+}
+.media-kind-switch button[aria-pressed="true"] {
+  color: var(--primary);
+  background: var(--accent);
+}
+.media-workspace:has(> .filter-bar) .library-toolbar {
+  margin-bottom: 0;
+}
+.filter-bar {
+  display: flex;
+  align-items: center;
+  flex: 0 0 46px;
+  min-width: 0;
+  gap: 10px;
+  font-size: 0.8125rem;
+  color: var(--muted-foreground);
+  white-space: nowrap;
+}
+.filter-bar-items {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  overflow-x: auto;
+  scrollbar-width: thin;
+}
+.filter-bar-items button {
+  display: inline-flex;
+  flex-shrink: 0;
+  align-items: center;
+  gap: 6px;
+  max-width: min(240px, 100%);
+  height: 26px;
+  padding: 0 7px;
+  font-size: 0.75rem;
+}
+.filter-bar-items button:not(.tag) {
+  color: var(--foreground);
+  background: var(--muted);
+  border: 1px solid var(--border);
+}
+.filter-bar-items button:hover {
+  border-color: currentColor;
+}
+.filter-bar-items button:focus-visible {
+  outline-offset: -2px;
+}
+.filter-bar-items button span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.filter-bar-reset:hover {
+  color: var(--foreground);
+  text-decoration: underline;
+}
+.filter-bar-total {
+  margin-left: auto;
+  font-variant-numeric: tabular-nums;
+}
+.filter-bar .duplicates-summary {
+  margin: 0;
+  padding: 0;
+  order: initial;
+}
+@media (max-width: 760px) {
+  .filter-bar {
+    order: 2;
+    border-top: 1px solid var(--border);
+    gap: 7px;
+  }
+  .filter-bar:has(button) .filter-bar-total {
+    display: none;
+  }
+  .filter-bar-items button {
+    height: 30px;
+  }
+}
+
+/* Keep the controls on one line even when a set name is long. */
+@media (min-width: 761px) {
+  .media-workspace .library-toolbar {
+    flex-wrap: nowrap;
+    gap: 8px;
+  }
+  .media-workspace .library-toolbar .filter-search {
+    min-width: 90px;
+    flex: 0 1 200px;
+  }
+  .media-workspace .library-toolbar .select-trigger {
+    flex: 0 1 140px;
+    min-width: 100px;
+    gap: 6px;
+  }
+  .media-workspace .library-toolbar .view-switch {
+    flex: none;
+  }
+}
+@media (min-width: 761px) and (max-width: 1140px) {
+  .media-workspace .library-toolbar {
+    gap: 5px;
+  }
+  .media-workspace .library-toolbar .mobile-icon-select,
+  .media-workspace .library-toolbar .duplicates-toggle {
+    flex: 0 0 36px;
+    padding: 0;
+    min-width: 36px;
+    justify-content: center;
+  }
+  .media-workspace
+    .library-toolbar
+    .mobile-icon-select
+    > :not(.mobile-filter-icon),
+  .media-workspace .library-toolbar .duplicates-toggle span {
+    display: none;
+  }
+  .media-workspace .library-toolbar .mobile-filter-icon {
+    display: block;
+  }
+  .media-workspace .library-toolbar .mobile-icon-select[data-active] {
+    color: var(--primary);
+    border-color: var(--primary);
+  }
+}
