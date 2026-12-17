@@ -7,6 +7,7 @@ import {
 } from "better-auth/api"
 import { multiSession } from "better-auth/plugins/multi-session"
 import { parseCookies } from "better-auth/cookies"
+import { ownsSyncShare } from "./drive-access.server"
 import { accountHeader } from "./account-context"
 import { Database } from "@/effect/database"
 import { runTracedAppEffect } from "@/effect/runtime.server"
@@ -73,8 +74,22 @@ const registrationAllowed = Effect.fn("Auth.registrationAllowed")(function* (
     [email.toLowerCase()]
   )
   if (invited.length) return true
+  // Verify admission again after insertion. A failed or incomplete Drive
+  // response must also clean up a provisional user on that second check.
+  const ownsFolder = yield* ownsSyncShare(email).pipe(
+    Effect.catch(() => Effect.succeed(false))
+  )
+  if (ownsFolder) return true
   if (userId)
-    yield* db.execute("auth.reject", "DELETE FROM user WHERE id=?", [userId])
+    // Better Auth may have already written the OAuth identity when the
+    // after-create hook runs. Leaving that row prevents a legitimate retry.
+    yield* db.transaction("auth.reject", (tx) =>
+      Effect.gen(function* () {
+        yield* tx.execute("DELETE FROM session WHERE userId=?", [userId])
+        yield* tx.execute("DELETE FROM account WHERE userId=?", [userId])
+        yield* tx.execute("DELETE FROM user WHERE id=?", [userId])
+      })
+    )
   return false
 })
 
