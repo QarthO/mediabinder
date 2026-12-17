@@ -11,13 +11,13 @@ Original images and videos stay in Drive. MediaBinder stores display names, raw 
 3. Run `docker compose up -d --build` for production, or `pnpm dev:setup` then `pnpm dev:docker` for development with hot reload (see [Development](docs/development.md#dev-stack)).
 4. Open **http://localhost:3100**. The root is the login page; signed-in users go to `/media`. Link one or more folders in Settings. Select **Sync all** to import media.
 
-The first verified Google account becomes the superuser. Further sign-ups require a matching invitation or `ALLOW_SIGNUPS=true`. Existing accounts can still sign in. One service account reads shared folders for all users and identical media shares catalog metadata across the instance. There is no public registration or landing page. Claim the first account before exposing a fresh instance to the internet.
+The first verified Google account becomes the superuser. With public registration closed, new users need a current folder invitation or a folder they own shared with the configured sync address. Drive must confirm the owner and the share. Existing accounts can still sign in. One service account reads shared folders for all users and identical media shares catalog metadata across the instance. There is no public registration or landing page. Claim the first account before exposing a fresh instance to the internet.
 
 MySQL data persists in the `mysql-data` volume. `pnpm dev:docker:down` stops a development stack without deleting its database. For a deployment behind a reverse proxy, set `MEDIABINDER_URL` to the public HTTPS origin and add its exact callback URL in Google Cloud. Keep the app and database on the private Docker network; the default host binding is loopback only.
 
 ## Kiln
 
-`kiln.yaml` builds the `Dockerfile`, routes `rien.cloud` to port `3100` with `MEDIABINDER_URL` to match, and declares the MySQL 8.4 database, named `mediabinder` with a `mediabinder` login. Creating an App from this repository in Kiln makes that database, or connects one already on its Relay, and sets the `DB_*` variables. Configure the service account and Resend in Hearth along with `BETTER_AUTH_SECRET`, `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET`. The rest of that section applies too, with `https://rien.cloud/api/auth/callback/google` as the redirect URI.
+`kiln.yaml` builds the `Dockerfile`, routes `rien.cloud` to port `3100` with `MEDIABINDER_URL` to match, and declares the MySQL 8.4 database, named `mediabinder` with a `mediabinder` login. Creating an App from this repository in Kiln makes that database, or connects one already on its Relay, and sets the `DB_*` variables. Configure the service account and optional Resend sender in Hearth along with `BETTER_AUTH_SECRET`, `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET`. The rest of that section applies too, with `https://rien.cloud/api/auth/callback/google` as the redirect URI.
 
 ## Coolify: Dockerfile with separate MySQL
 
@@ -50,7 +50,7 @@ Optional runtime variables:
 | ----------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `DB_PORT`                     | `3306`; override for a different database port.                                                                                                                                 |
 | `DRIVE_WEBHOOK_URL`           | Defaults to `MEDIABINDER_URL` + `/api/drive/webhook` for HTTPS deployments. Optional override for a separate public callback URL. HTTP/local development disables registration. |
-| `ALLOW_SIGNUPS`               | Disabled. First verified Google user becomes superuser; `true` permits additional accounts.                                                                                     |
+| `ALLOW_SIGNUPS`               | Disabled. Verified invitees and eligible folder owners may join. Set `true` to allow any verified Google account.                                                               |
 | `DRIVE_WORKER_ENABLED`        | Enabled. Set `false` only when running a separate worker; the repository's Docker Compose setup does this for its web container.                                                |
 | `OTEL_EXPORTER_OTLP_ENDPOINT` | Unset. Optional OpenTelemetry export; see [Observability](#observability).                                                                                                      |
 
@@ -71,10 +71,18 @@ In a Google Cloud project:
 1. Create a Google service account with the Drive API enabled. Keep its key on the server. Set `GOOGLE_SERVICE_ACCOUNT_KEY_FILE` to a read-only mounted JSON key or `GOOGLE_SERVICE_ACCOUNT_KEY` to raw or base64 JSON in the web and worker environments.
 2. Configure the Google Group `sync@rien.cloud` with only the service account as a member. Every member could read all shares. Other deployments should set `GOOGLE_DRIVE_SHARE_GROUP` to their own restricted group or the service account address.
 3. Share a My Drive folder with the sync address as **Viewer**. Sign in as its owner and choose **Settings → Find shared folders**. Select the folder, then **Sync all**. You can also paste a shared folder link for verification. Drive must report a matching owner email and a share visible to the sync identity. Shared drives and folders with hidden ownership are unsupported.
-4. Set `RESEND_API_KEY` to a sending key and `RESEND_FROM` to a sender on a verified domain. The owner can then select **Share** beside a verified folder and enter a Google account email. The server checks ownership again before inviting. Each sender can send 30 invitations per hour. Failed submissions grant no access.
+4. Select **Share** beside a verified folder, enter a Google account email and choose **Add viewer**. The server checks ownership again before creating the grant and a notification in one transaction. Each owner may add up to 30 viewers per hour. Sharing works even if email is disabled or delivery fails.
 5. The recipient signs in with the matching verified account to view and download media in the folder and its subfolders. No secret link is needed. Invitations give no catalog editing rights or access to Drive. An independently owned copy still carries the existing shared catalog rights. Remove a viewer in **Share** to stop new requests. Previously downloaded or cached media can remain on the device.
 
 Unlinking removes all invitations for that root and retains its curation. Remove the sync address in Drive to stop sharing there. Sync rechecks ownership and access. A confirmed loss hides files unique to that folder and removes viewer grants. Temporary API failures leave the previous scan intact.
+
+### Activity and delivery
+
+Open the header bell for recent activity or **View all notifications** for the inbox. **Settings → Notifications** lets each account choose in-app, email and push delivery for invitations, access removal and new media. An invitation is waiting in the inbox when a verified recipient first signs in. Withdrawing access retires old links and cancels pending invitations. The first successful sync establishes a baseline. Subsequent manual and automatic scans report new files once per folder per scan to the owner and viewers.
+
+- **Email** defaults on for invitations and removals. New media emails are opt-in. Set `RESEND_API_KEY` and `RESEND_FROM` on both web and worker, using a verified sender domain. The worker retries with a stable delivery key. Messages omit folder names and media details. Events created before the sender was configured are not mailed retroactively.
+- **Push** requires HTTPS and browser permission. On iPhone or iPad, add MediaBinder to the Home Screen and launch it there. Enable **Push on this device** in notification settings. Enabling it for a different account transfers that browser subscription. Lock-screen alerts are generic and open the inbox under the current session. The service worker does not cache media.
+- **Deployment** requires migrations 014 and 015 and the worker. Keep the same strong `BETTER_AUTH_SECRET` and public `MEDIABINDER_URL` on web and worker. Web Push signing and subscription encryption use separate keys derived from that secret. Rotating it requires enabling push again on each device. Allow outbound HTTPS to the browser push services and, when configured, Resend.
 
 ### Upgrading an existing library
 
@@ -94,7 +102,7 @@ Back up MySQL and keep the existing `BETTER_AUTH_SECRET`. Configure the sync ide
 
 ## Routes and folder selection
 
-`/` is login; `/login` redirects there for compatibility. Authenticated routes are `/media`, `/sets`, `/sets/$setId`, and `/settings`. Images/videos are a media-type filter on `/media`; tags live in a searchable sidebar section. Grid/list choice is stored in a cookie so the server renders the chosen view immediately. Multiple tag selections match any selected tag. Signed-out requests redirect to login. The sidebar folder picker supports multiple linked roots, with an explicit **All Folders** option and a clear button. Folder selection is stored in the URL and restored on reload. Empty selection means all linked folders. Sets can contain media from any linked folder; opening a set clears folder selection so every available member is shown.
+`/` is login; `/login` redirects there for compatibility. Authenticated routes are `/media`, `/sets`, `/sets/$setId`, `/notifications`, and `/settings`. Images/videos are a media-type filter on `/media`; tags live in a searchable sidebar section. Grid/list choice is stored in a cookie so the server renders the chosen view immediately. Multiple tag selections match any selected tag. Signed-out requests redirect to login. The sidebar folder picker supports multiple linked roots, with an explicit **All Folders** option and a clear button. Folder selection is stored in the URL and restored on reload. Empty selection means all linked folders. Sets can contain media from any linked folder; opening a set clears folder selection so every available member is shown.
 
 ## Google Drive webhooks
 

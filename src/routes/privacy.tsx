@@ -29,9 +29,19 @@ function Privacy() {
       <h2>Folder invitations</h2>
       <p>
         Owners can invite a Google account to view and download media, including
-        items in subfolders. We store the invited address and use Resend to
-        deliver the invitation. Removing a viewer stops new access through that
+        items in subfolders. We store the invited address to match it to a
+        verified Google account. Removing a viewer stops new access through that
         invitation. Copies already saved on a device can remain there.
+      </p>
+      <h2>Notifications</h2>
+      <p>
+        We store folder activity, delivery preferences and read status. Resend
+        receives your email address and message when email delivery is enabled.
+        If you turn on push, we store an encrypted browser subscription and send
+        a generic alert through your browser’s push service. The alert contains
+        no media, folder names or account details. You can change delivery
+        preferences and disable push on this device in Settings. Clearing the
+        inbox hides events from view.
       </p>
       <h2>Shared catalog</h2>
       <p>
