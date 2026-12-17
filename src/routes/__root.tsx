@@ -1,3 +1,4 @@
+import { watchDeployments } from "@/components/deployment-refresh"
 import { useEffect } from "react"
 import {
   createRootRouteWithContext,
@@ -87,6 +88,7 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
           <TooltipProvider>{children}</TooltipProvider>
           <Toaster />
           <ServiceWorker />
+          <DeploymentRefresh />
           <Scripts />
         </body>
       </html>
@@ -106,5 +108,15 @@ function ServiceWorker() {
     // of support without interrupting the library or exposing browser errors.
     void navigator.serviceWorker.register("/sw.js").catch(() => undefined)
   }, [])
+  return null
+}
+
+function DeploymentRefresh() {
+  const { queryClient } = Route.useRouteContext()
+  useEffect(() => {
+    const build = import.meta.env.VITE_MEDIABINDER_BUILD_ID
+    if (build)
+      return watchDeployments(build, () => queryClient.isMutating() > 0)
+  }, [queryClient])
   return null
 }

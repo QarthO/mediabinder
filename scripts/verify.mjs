@@ -30,7 +30,7 @@ const stages = {
     vp("test", "run", "--reporter", "verbose", ".mysql.test.ts")
   },
   build() {
-    vp("build")
+    vp("run", "build")
     // A route added without committing the regenerated tree fails here.
     run("git", ["diff", "--exit-code", "--", "src/routeTree.gen.ts"])
   },

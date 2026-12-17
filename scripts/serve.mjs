@@ -68,6 +68,8 @@ async function staticHeaders(request, next) {
       )
     if (path === "/manifest.webmanifest")
       response.headers.set("Content-Type", "application/manifest+json")
+    if (path === "/build.json")
+      response.headers.set("Cache-Control", "no-store")
     if (path === "/sw.js") response.headers.set("Cache-Control", "no-cache")
   }
   return response
