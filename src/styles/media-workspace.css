@@ -1,6 +1,6 @@
 /* The media view gives its available height to the catalog. */
 .media-workspace {
-  height: calc(100dvh - 57px);
+  height: calc(100dvh - var(--app-header-height));
   display: flex;
   flex-direction: column;
   padding: 20px 28px;

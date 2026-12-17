@@ -15,6 +15,10 @@
 .brand-light {
   font-weight: 450;
 }
+:root {
+  --mobile-top: 0px;
+  --app-header-height: calc(57px + var(--mobile-top));
+}
 .app {
   display: flex;
   min-height: 100dvh;
@@ -265,7 +269,7 @@ button.nav-item:hover {
   flex: 1;
 }
 .header {
-  height: 57px;
+  height: var(--app-header-height);
   padding: 0 28px;
   display: flex;
   gap: 13px;

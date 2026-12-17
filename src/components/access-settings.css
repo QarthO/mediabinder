@@ -1,5 +1,5 @@
 .settings-shell:has(.access-settings) {
-  height: calc(100dvh - 57px);
+  height: calc(100dvh - var(--app-header-height));
   overflow: hidden;
 }
 .settings-sections:has(.access-settings) {

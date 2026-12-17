@@ -1,3 +1,4 @@
+import { settingsSections } from "./settings-sections"
 import { UsersSettings, ActivitySettings } from "./access-settings"
 import { memo, useMemo, useEffect, useRef, useState } from "react"
 import { useQuery, useQueryClient, useMutation } from "@tanstack/react-query"
@@ -8,9 +9,7 @@ import {
   useRouter,
 } from "@tanstack/react-router"
 import {
-  Activity,
   Bell,
-  CircleUserRound,
   FolderOpen,
   FolderPlus,
   Folders,
@@ -37,14 +36,6 @@ import { Input } from "./ui/input"
 import { DriveSyncButton, useDriveSyncBusy, useStartSync } from "./drive-sync"
 import type { Library } from "@/lib/types"
 
-const sections = [
-  { id: "folders", label: "Folders", icon: Folders },
-  { id: "users", label: "Users", icon: Users },
-  { id: "activity", label: "Activity", icon: Activity },
-  { id: "profile", label: "Profile", icon: CircleUserRound },
-  { id: "notifications", label: "Notifications", icon: Bell },
-] as const
-
 export function DriveSettings({
   workspace,
   user,
@@ -53,13 +44,13 @@ export function DriveSettings({
   const hash = useLocation({ select: (location) => location.hash })
   // The URL fragment is available only in the browser.
   const active =
-    useHydrated() && sections.some((section) => section.id === hash)
+    useHydrated() && settingsSections.some((section) => section.id === hash)
       ? hash
       : "folders"
   return (
     <div className="settings-shell">
       <nav aria-label="Settings sections" className="settings-tabs">
-        {sections.map(({ id, label, icon: Icon }) => (
+        {settingsSections.map(({ id, label, icon: Icon }) => (
           <Link
             key={id}
             from="/settings"
