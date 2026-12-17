@@ -1,3 +1,4 @@
+import { UsersSettings, ActivitySettings } from "./access-settings"
 import { memo, useMemo, useEffect, useRef, useState } from "react"
 import { useQuery, useQueryClient, useMutation } from "@tanstack/react-query"
 import {
@@ -7,6 +8,7 @@ import {
   useRouter,
 } from "@tanstack/react-router"
 import {
+  Activity,
   Bell,
   CircleUserRound,
   FolderOpen,
@@ -37,6 +39,8 @@ import type { Library } from "@/lib/types"
 
 const sections = [
   { id: "folders", label: "Folders", icon: Folders },
+  { id: "users", label: "Users", icon: Users },
+  { id: "activity", label: "Activity", icon: Activity },
   { id: "profile", label: "Profile", icon: CircleUserRound },
   { id: "notifications", label: "Notifications", icon: Bell },
 ] as const
@@ -49,7 +53,7 @@ export function DriveSettings({
   const hash = useLocation({ select: (location) => location.hash })
   // The URL fragment is available only in the browser.
   const active =
-    useHydrated() && (hash === "profile" || hash === "notifications")
+    useHydrated() && sections.some((section) => section.id === hash)
       ? hash
       : "folders"
   return (
@@ -76,6 +80,10 @@ export function DriveSettings({
       <div className="settings-sections">
         {active === "folders" ? (
           <FolderSettings media={media} workspace={workspace} />
+        ) : active === "users" ? (
+          <UsersSettings />
+        ) : active === "activity" ? (
+          <ActivitySettings />
         ) : active === "profile" ? (
           <ProfileSettings user={user} />
         ) : (
