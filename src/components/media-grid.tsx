@@ -68,8 +68,8 @@ export function MediaGrid({
   )
   const cardWidth =
     (layout.width - layout.columnGap * (layout.columns - 1)) / layout.columns
-  // 4:3 image, 64px metadata, 74px two-row tag area, and 2px border.
-  const cardHeight = (cardWidth - 2) * 0.75 + 140
+  // 4:3 image, 64px metadata, and 2px border.
+  const cardHeight = (cardWidth - 2) * 0.75 + 66
   const getItemKey = useCallback(
     (index: number) => items[index * layout.columns]?.id ?? index,
     [items, layout.columns, cardHeight]

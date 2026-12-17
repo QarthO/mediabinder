@@ -833,7 +833,6 @@ function WorkspaceContent({
                         selectionMode={selectionMode}
                         onOpen={openMedia}
                         onSelect={selectItem}
-                        colors={data.tag_colors}
                       />
                     )}
                   </Subscribe>

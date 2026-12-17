@@ -147,18 +147,6 @@
   }
 }
 
-.media-card-tags {
-  padding: 0 12px 12px;
-}
-.media-card-tags > .table-tags {
-  height: 62px;
-  min-width: 0;
-  flex-wrap: nowrap;
-}
-.media-card-tags .table-tags > .tag-chips {
-  flex: 1;
-  align-items: flex-start;
-}
 .media-card .media-info > span {
   white-space: nowrap;
   overflow: hidden;

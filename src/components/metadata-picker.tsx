@@ -9,6 +9,7 @@ import {
 import { Popover } from "radix-ui"
 import { useMobile } from "@/hooks/use-mobile"
 import type { Media } from "@/lib/types"
+import { Tooltip, TooltipContent, TooltipTrigger } from "./ui/tooltip"
 import { Thumbnail } from "./thumbnail"
 import {
   Dialog,
@@ -22,6 +23,9 @@ export function MetadataPicker({
   open,
   onOpenChange,
   trigger,
+  tooltip,
+  variant,
+  readOnly = false,
   title,
   media = [],
   bulk = false,
@@ -30,6 +34,9 @@ export function MetadataPicker({
   open: boolean
   onOpenChange: (open: boolean) => void
   trigger: ReactElement
+  tooltip?: string
+  variant?: "tags"
+  readOnly?: boolean
   title: string
   media?: Media[]
   bulk?: boolean
@@ -68,17 +75,29 @@ export function MetadataPicker({
   if (!mobile)
     return (
       <Popover.Root open={open} onOpenChange={onOpenChange}>
-        <Popover.Trigger asChild>{trigger}</Popover.Trigger>
+        {tooltip ? (
+          <Tooltip>
+            <TooltipTrigger asChild>
+              <Popover.Trigger asChild>{trigger}</Popover.Trigger>
+            </TooltipTrigger>
+            <TooltipContent className="wrap-anywhere">{tooltip}</TooltipContent>
+          </Tooltip>
+        ) : (
+          <Popover.Trigger asChild>{trigger}</Popover.Trigger>
+        )}
         {open && (
           <Popover.Portal>
             <Popover.Content
               className="tag-popover"
+              data-picker={variant}
               sideOffset={8}
-              align="start"
+              align={tooltip ? "end" : "start"}
               collisionPadding={12}
               aria-label={title}
             >
-              <h3>{title}</h3>
+              <h3 className={variant === "tags" ? "sr-only" : undefined}>
+                {title}
+              </h3>
               {bulk && <SelectionAlbum media={media} />}
               {children}
             </Popover.Content>
@@ -93,6 +112,7 @@ export function MetadataPicker({
         <DialogContent
           ref={drawer}
           className="mobile-tag-drawer"
+          data-picker={variant}
           overlayClassName="mobile-tag-overlay"
           style={
             viewport
@@ -108,8 +128,9 @@ export function MetadataPicker({
             <div className="drawer-handle" aria-hidden="true" />
             <DialogTitle>{title}</DialogTitle>
             <DialogDescription className="sr-only">
-              Check to add, uncheck to remove, or search to create. A dash means
-              only some selected media have this item.
+              {readOnly
+                ? "Tags applied to this item."
+                : "Check to add, uncheck to remove, or search to create. A dash means only some selected media have this item."}
             </DialogDescription>
             {bulk ? (
               <SelectionAlbum media={media} />

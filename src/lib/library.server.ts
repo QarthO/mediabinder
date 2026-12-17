@@ -36,6 +36,7 @@ import {
   folder,
   id,
   addMediaTags,
+  editMediaTags,
   removeMediaTag,
   tags,
 } from "./validation"
@@ -538,7 +539,7 @@ const editActions = {
       ),
   }),
   "add-tags": mutation("add-tags", {
-    input: addMediaTags,
+    input: editMediaTags,
     run: (value, { userId }) =>
       transaction((session) =>
         Effect.gen(function* () {
@@ -548,7 +549,10 @@ const editActions = {
           for (const target of value.ids) {
             const current = yield* catalogTags(session, target)
             const merged = yield* parseInput(tags, [
-              ...new Set([...current, ...value.tags]),
+              ...new Set([
+                ...current.filter((tag) => !value.remove.includes(tag)),
+                ...value.tags,
+              ]),
             ])
             yield* writeTags(session, target, merged)
             yield* markCataloged(session, target)
