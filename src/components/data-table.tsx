@@ -1,3 +1,4 @@
+import { allowed, canTag } from "@/lib/folder-access"
 import { useMediaPreviewIntent } from "@/lib/media-preview"
 import { formatNameList } from "@/lib/name-list"
 import { useMobile } from "@/hooks/use-mobile"
@@ -143,7 +144,7 @@ const mediaColumns = columnHelper.columns([
     enableSorting: false,
     cell: ({ row, table }) =>
       row.original.read_only ? (
-        <span className="muted">View only</span>
+        <span className="muted">Shared</span>
       ) : (
         <MediaSets
           media={row.original}
@@ -573,7 +574,7 @@ const MediaTableRow = memo(
             </td>
             <td className="mobile-media-actions">
               {row.original.read_only ? (
-                <span className="muted">View only</span>
+                <span className="muted">Shared</span>
               ) : (
                 <>
                   <MobileMetadata
@@ -818,7 +819,7 @@ export const MediaTags = memo(
     const chips = media.tags.map((tag) => (
       <span className="tag" style={tagStyle(colors[tag])} key={tag}>
         <span title={tag}>{tag}</span>
-        {!media.read_only && (
+        {allowed(media, "removeTags") && (
           <button
             type="button"
             aria-label={`Remove ${tag} tag from ${media.display_name}`}
@@ -832,7 +833,7 @@ export const MediaTags = memo(
     ))
     return (
       <div className="table-tags">
-        {!media.read_only && (
+        {canTag(media) && (
           <TagPopover
             media={media}
             ids={[media.id]}
@@ -858,6 +859,7 @@ export const MediaTags = memo(
     previous.compact === next.compact &&
     previous.media.id === next.media.id &&
     previous.media.display_name === next.media.display_name &&
+    previous.media.rights === next.media.rights &&
     previous.media.read_only === next.media.read_only &&
     previous.media.mime_type === next.media.mime_type &&
     previous.media.tags === next.media.tags &&
@@ -891,7 +893,7 @@ const MediaActions = memo(function MediaActions({
     )
   return (
     <div className="media-row-actions">
-      {!mobile && media.available && (
+      {!mobile && media.available && allowed(media, "download") && (
         <Tooltip>
           <TooltipTrigger asChild>
             <a
@@ -913,7 +915,7 @@ const MediaActions = memo(function MediaActions({
           <MoreHorizontal size={17} />
         </DropdownMenuTrigger>
         <DropdownMenuContent align="end">
-          {mobile && media.available && (
+          {mobile && media.available && allowed(media, "download") && (
             <DropdownMenuItem asChild>
               <a
                 href={`/api/media/${encodeURIComponent(media.id)}`}
@@ -992,7 +994,7 @@ export function MediaSelectionActions({ table }: { table: MediaTable }) {
           >
             <span aria-live="polite">{selected.length} selected</span>
             {viewOnly ? (
-              <span className="muted">Includes view-only media</span>
+              <span className="muted">Edit shared items individually</span>
             ) : (
               <>
                 <TagPopover

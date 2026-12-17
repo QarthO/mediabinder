@@ -1,3 +1,5 @@
+import { allowed } from "@/lib/folder-access"
+import { SharedName, SharedSets } from "./shared-media"
 import { TagOptions } from "./tag-popover"
 import { MediaTags } from "./data-table"
 import { MediaSets } from "./media-sets"
@@ -92,7 +94,7 @@ function PreviewImage({
           style={loaded ? undefined : { position: "absolute", opacity: 0 }}
           onLoad={() => setLoaded(true)}
           onError={() => {
-            if (rendered) return onError()
+            if (rendered || !allowed(media, "download")) return onError()
             setRendered(true)
             setLoaded(false)
             onRendered()
@@ -123,12 +125,13 @@ function PreviewVideo({
     <video
       data-blurred={censored || undefined}
       controls={!censored}
+      controlsList={allowed(media, "download") ? undefined : "nodownload"}
       tabIndex={censored ? -1 : undefined}
       autoPlay={false}
       playsInline
       preload="metadata"
       poster={`/api/media/${id}?thumbnail`}
-      src={`/api/media/${id}${asMp4 ? "?as=mp4" : ""}`}
+      src={`/api/media/${id}?playback${asMp4 ? "&as=mp4" : ""}`}
       onError={(event) => {
         const unsupported =
           event.currentTarget.error?.code ===
@@ -275,7 +278,7 @@ export function Detail({
               {index + 1} / {items.length}
             </span>
           )}
-          {media?.available && (
+          {media?.available && allowed(media, "download") && (
             <Tooltip>
               <TooltipTrigger asChild>
                 <a
@@ -329,7 +332,20 @@ export function Detail({
           >
             {media?.read_only ? (
               <div className="detail-scroll">
-                <h3>View only</h3>
+                {allowed(media, "rename") && (
+                  <SharedName key={media.id} media={media} />
+                )}
+                <div className="field">
+                  <span>Tags</span>
+                  <TagOptions value={Object.keys(data.tag_colors)}>
+                    <MediaTags media={media} colors={data.tag_colors} />
+                  </TagOptions>
+                </div>
+                {(allowed(media, "createSets") ||
+                  allowed(media, "addSets") ||
+                  allowed(media, "removeSets")) && (
+                  <SharedSets key={media.id} media={media} />
+                )}
                 <FileFacts item={media} />
               </div>
             ) : (
@@ -378,7 +394,9 @@ function Preview({
             <h3>Preview unavailable</h3>
             <p>
               {media.available
-                ? "Download the original to open it in another app."
+                ? allowed(media, "download")
+                  ? "Download the original to open it in another app."
+                  : "No preview is available for this file."
                 : "The file is no longer in the connected folder."}
             </p>
           </div>
@@ -399,7 +417,7 @@ function Preview({
           <PreviewImage
             media={media}
             censored={censored}
-            src={`/api/media/${encodeURIComponent(media.id)}`}
+            src={`/api/media/${encodeURIComponent(media.id)}${allowed(media, "download") ? "" : "?rendered"}`}
             onError={() => setFailed(true)}
             onRendered={() => setRendered(true)}
           />

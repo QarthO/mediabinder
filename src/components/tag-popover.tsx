@@ -1,3 +1,4 @@
+import { allowed, canTag } from "@/lib/folder-access"
 import { createContext, use, useId, useMemo, useRef, useState } from "react"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { useVirtualizer } from "@tanstack/react-virtual"
@@ -34,7 +35,7 @@ export function TagPopover({
 }) {
   const items = mediaItems ?? (media ? [media] : [])
   const [open, setOpen] = useState(false)
-  const readOnly = !!media?.read_only
+  const readOnly = !!media && !canTag(media)
   const populated = iconOnly && existing.length > 0
   return (
     <MetadataPicker
@@ -138,11 +139,17 @@ function TagEditor({
     () => choices.filter((tag) => tag.toLowerCase().includes(term)),
     [choices, term]
   )
-  const create = term && !choices.includes(term) ? parseNameList(term) : []
+  const allowCreate = items.every((item) => allowed(item, "createTags"))
+  const allowAdd = items.every((item) => allowed(item, "addTags"))
+  const allowRemove = items.every((item) => allowed(item, "removeTags"))
+  const create =
+    allowCreate && term && !choices.includes(term) ? parseNameList(term) : []
   // Start with a "Create a tag" prompt. Once someone types, exact
   // matches stay first and the create action follows the matches.
-  const rows = matches.length + (!term || create.length ? 1 : 0)
-  const tagAt = (index: number) => matches[term ? index : index - 1]
+  const rows =
+    matches.length + (allowCreate && (!term || create.length) ? 1 : 0)
+  const tagAt = (index: number) =>
+    matches[term || !allowCreate ? index : index - 1]
   const virtual = useVirtualizer({
     count: rows,
     getScrollElement: () => scroll.current,
@@ -171,9 +178,14 @@ function TagEditor({
     setActive(0)
     scroll.current?.scrollTo({ top: 0 })
   }
+  const canToggle = (name: string | undefined) =>
+    name === undefined
+      ? allowCreate
+      : changes.has(name) ||
+        (membership(name) === true ? allowRemove : allowAdd)
   function toggle(index: number) {
-    if (change.isPending) return
-    if (!term && index === 0) {
+    if (change.isPending || !canToggle(tagAt(index))) return
+    if (allowCreate && !term && index === 0) {
       input.current?.focus()
       return
     }
@@ -213,7 +225,7 @@ function TagEditor({
           aria-activedescendant={
             cursor >= 0 ? listId + "-" + cursor : undefined
           }
-          placeholder="Find or create a tag"
+          placeholder={allowCreate ? "Find or create a tag" : "Find a tag"}
           value={search}
           onChange={(event) => filter(event.target.value)}
           onKeyDown={(event) => {
@@ -271,7 +283,7 @@ function TagEditor({
                 aria-setsize={rows}
                 tabIndex={-1}
                 data-active={index === cursor || undefined}
-                disabled={change.isPending}
+                disabled={change.isPending || !canToggle(tag)}
                 onMouseDown={(event) => event.preventDefault()}
                 onClick={() => toggle(index)}
               >
@@ -305,7 +317,11 @@ function TagEditor({
           })}
         </div>
         {!rows && (
-          <p>Type a name to create a tag or paste a comma-separated list.</p>
+          <p>
+            {allowCreate
+              ? "Type a name to create a tag or paste a comma-separated list."
+              : "No matching tags."}
+          </p>
         )}
       </div>
       {first && (

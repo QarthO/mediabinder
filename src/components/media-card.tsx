@@ -1,3 +1,4 @@
+import { canTag } from "@/lib/folder-access"
 import type { useMediaPreviewIntent } from "@/lib/media-preview"
 import { memo, type CSSProperties } from "react"
 import { Film, ImageIcon, Link2 } from "lucide-react"
@@ -39,7 +40,7 @@ export const MediaCard = memo(function MediaCard({
   const typeLabel = [extension, video ? "video" : "image"]
     .filter(Boolean)
     .join(" ")
-  const showTags = !media.read_only || media.tags.length > 0
+  const showTags = canTag(media) || media.tags.length > 0
   return (
     <div
       className="media-card"
@@ -100,7 +101,7 @@ export const MediaCard = memo(function MediaCard({
             {media.copy_count > 1 && <CopyBadge count={media.copy_count} />}
             <span className="dot-separator">·</span>
             {bytes(media.size)}
-            {media.read_only && <span>· View only</span>}
+            {media.read_only && <span>· Shared</span>}
           </span>
         </div>
       </button>
@@ -109,7 +110,7 @@ export const MediaCard = memo(function MediaCard({
           media={media}
           ids={[media.id]}
           existing={media.tags}
-          label={`${media.read_only ? "View" : "Manage"} tags for ${media.display_name}`}
+          label={`${canTag(media) ? "Manage" : "View"} tags for ${media.display_name}`}
           iconOnly
         />
       )}
