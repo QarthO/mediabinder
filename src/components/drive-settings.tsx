@@ -510,7 +510,7 @@ const LinkedFolders = memo(function LinkedFolders({
                     <div className="settings-folder-actions">
                       {folder?.canInvite && (
                         <AccessDialog
-                          folders={[folder]}
+                          initialFolder={folder}
                           trigger={
                             <Button
                               aria-label={`Share ${source.folder_name}`}

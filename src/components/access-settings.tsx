@@ -53,7 +53,6 @@ export function UsersSettings() {
           )}
           {folders.length > 0 && (
             <AccessDialog
-              folders={folders}
               trigger={
                 <Button size="sm">
                   <UserRoundPlus />
