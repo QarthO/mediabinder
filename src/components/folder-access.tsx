@@ -1,7 +1,11 @@
-import { useState, type ReactElement } from "react"
+import { Switch } from "radix-ui"
+import { memo, useState, useCallback, type ReactElement } from "react"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import {
   Check,
+  ArrowLeft,
+  Plus,
+  Minus,
   FolderOpen,
   Images,
   Layers,
@@ -72,12 +76,26 @@ function scopeId(folder: FolderAccess) {
   return JSON.stringify([folder.ownerId, folder.folderId])
 }
 
+const descriptions: Record<Key, string> = {
+  view: "See photos and play videos in this folder and its subfolders.",
+  download: "Save original files.",
+  rename: "Change display names in the shared catalog.",
+  addTags: "Apply existing tags to media.",
+  removeTags: "Detach tags from media.",
+  createTags: "Create new tags on media.",
+  createSets: "Create a set with the selected item.",
+  addSets: "Add media to an existing set in this folder.",
+  removeSets: "Remove media from sets without deleting files.",
+  canInvite: "See the user list and invite viewers.",
+  canRemove: "See the user list and revoke viewer access.",
+}
+
 export function AccessDialog({
-  folders,
+  initialFolder,
   member,
   trigger,
 }: {
-  folders: FolderAccess[]
+  initialFolder?: FolderAccess
   member?: FolderMember
   trigger: ReactElement
 }) {
@@ -92,9 +110,9 @@ export function AccessDialog({
     >
       <DialogTrigger asChild>{trigger}</DialogTrigger>
       {open && (
-        <DialogContent className="access-dialog" showCloseButton={!busy}>
+        <DialogContent className="permission-dialog" showCloseButton={!busy}>
           <AccessForm
-            folders={folders}
+            initialFolder={initialFolder}
             member={member}
             close={() => setOpen(false)}
             setBusy={setBusy}
@@ -105,172 +123,387 @@ export function AccessDialog({
   )
 }
 
+type Draft = { keys: Set<Key>; included: boolean }
+function sameKeys(a: Set<Key>, b: Set<Key>) {
+  return a.size === b.size && [...a].every((key) => b.has(key))
+}
+
 function AccessForm({
-  folders,
+  initialFolder,
   member,
   close,
   setBusy,
 }: {
-  folders: FolderAccess[]
+  initialFolder?: FolderAccess
   member?: FolderMember
   close: () => void
-  setBusy: (value: boolean) => void
+  setBusy: (busy: boolean) => void
 }) {
-  const [folderKey, setFolderKey] = useState(() => scopeId(folders[0]))
-  const folder = folders.find((f) => scopeId(f) === folderKey)
+  const { data = [] } = useFolderAccess()
   const [email, setEmail] = useState(member?.email ?? "")
-  const [keys, setKeys] = useState(() => selected(member))
+  const [active, setActive] = useState(() =>
+    initialFolder ? scopeId(initialFolder) : ""
+  )
+  const [drafts, setDrafts] = useState<Map<string, Draft>>(() => new Map())
+  const [search, setSearch] = useState("")
+  const [listOpen, setListOpen] = useState(!initialFolder && data.length > 1)
   const client = useQueryClient()
+  const address = email.trim().toLowerCase()
+  const single = data.filter((f) => f.canInvite).length === 1
+  const rows = data.flatMap((folder) => {
+    const existing = folder.members.find((m) => m.email === address)
+    if (member ? !folder.owner || !existing : !folder.canInvite) return []
+    const id = scopeId(folder)
+    const original = selected(member ? existing : undefined)
+    const blocked = !member && !!existing
+    const draft = drafts.get(id)
+    const keys = draft?.keys ?? original
+    const included =
+      !blocked &&
+      (draft?.included ??
+        (!!member || (initialFolder ? id === scopeId(initialFolder) : single)))
+    const changed = included && (!member || !sameKeys(keys, original))
+    return [{ folder, id, keys, blocked, included, changed }]
+  })
+  const current = rows.find((row) => row.id === active) ?? rows[0]
+  const changes = rows.filter((row) => row.changed)
+  const visible = rows.filter((row) =>
+    row.folder.folderName.toLowerCase().includes(search.trim().toLowerCase())
+  )
+  function stage(id: string, draft: Draft) {
+    setDrafts((prev) => new Map(prev).set(id, draft))
+  }
+  const currentId = current?.id
+  const toggle = useCallback(
+    (key: Key, on: boolean) => {
+      if (!currentId) return
+      setDrafts((prev) => {
+        const original = member
+          ? data
+              .find((folder) => scopeId(folder) === currentId)
+              ?.members.find((item) => item.email === member.email)
+          : undefined
+        const next = new Set(prev.get(currentId)?.keys ?? selected(original))
+        if (key !== "view") {
+          if (on) next.add(key)
+          else next.delete(key)
+        }
+        const included = key !== "view" || on
+        return new Map(prev).set(currentId, {
+          keys: included ? next : selected(),
+          included,
+        })
+      })
+    },
+    [currentId, data, member]
+  )
   const update = useMutation({
-    mutationFn: async (scope: FolderAccess) =>
-      action(member ? "update-access" : "invite-viewer", {
-        ownerId: scope.ownerId,
-        folderId: scope.folderId,
-        email,
-        rights: scope.owner ? mediaRights.filter((key) => keys.has(key)) : [],
-        canInvite: scope.owner && keys.has("canInvite"),
-        canRemove: scope.owner && keys.has("canRemove"),
-      }),
+    mutationFn: async () => {
+      // Each folder has an independent Drive check, quota and notification.
+      // Keep only failed changes staged if the batch partially succeeds.
+      const saved: string[] = []
+      const failed: string[] = []
+      for (const { folder, keys, id } of changes) {
+        try {
+          await action(member ? "update-access" : "invite-viewer", {
+            ownerId: folder.ownerId,
+            folderId: folder.folderId,
+            email: address,
+            rights: folder.owner
+              ? mediaRights.filter((key) => keys.has(key))
+              : [],
+            canInvite: folder.owner && keys.has("canInvite"),
+            canRemove: folder.owner && keys.has("canRemove"),
+          })
+          saved.push(id)
+        } catch (error) {
+          failed.push(
+            error instanceof Error ? error.message : "Please try again."
+          )
+        }
+      }
+      return { saved, failed }
+    },
     onMutate: () => setBusy(true),
     onSettled: () => setBusy(false),
-    onSuccess: async () => {
-      await client.invalidateQueries({ queryKey: ["library", "folder-access"] })
+    onSuccess: async ({ saved, failed }) => {
+      if (saved.length)
+        await client.invalidateQueries({
+          queryKey: ["library", "folder-access"],
+        })
+      if (failed.length) {
+        setDrafts((prev) => {
+          const next = new Map(prev)
+          for (const id of saved) {
+            if (member) next.delete(id)
+            else next.set(id, { keys: selected(), included: false })
+          }
+          return next
+        })
+        const first = changes.find((row) => !saved.includes(row.id))
+        if (first) setActive(first.id)
+        toast.error(
+          saved.length
+            ? `Saved ${saved.length} of ${changes.length} folders`
+            : "Could not update access",
+          failed[0]
+        )
+        return
+      }
       close()
       toast.success(
         member ? "Permissions updated" : "User invited",
         member
-          ? "Changes apply to this folder."
+          ? "Your changes are saved."
           : "They can sign in with the invited Google account."
       )
     },
-    onError: (e) => toast.error("Could not update access", e.message),
   })
   const busy = update.isPending
-  const original = selected(member)
-  const unchanged =
-    member &&
-    original.size === keys.size &&
-    [...original].every((k) => keys.has(k))
+  const folderName = current?.folder.folderName
   return (
-    <>
+    <form
+      className="permission-form"
+      onSubmit={(event) => {
+        event.preventDefault()
+        if (!busy && changes.length && address) update.mutate()
+      }}
+    >
       <DialogHeader>
         <DialogTitle>
-          {member ? <ShieldCheck /> : <UserRoundPlus />}
+          <span className="permission-icon">
+            {member ? <ShieldCheck /> : <UserRoundPlus />}
+          </span>
           {member ? "Edit permissions" : "Invite user"}
         </DialogTitle>
-        <DialogDescription>
-          {member
-            ? "Changes apply to this folder and its subfolders."
-            : "Invite a Google account to this folder and its subfolders."}
+        <DialogDescription className="sr-only">
+          Choose folders and set the permissions for each one.
         </DialogDescription>
-      </DialogHeader>
-      <form
-        onSubmit={(event) => {
-          event.preventDefault()
-          if (folder && !busy && !unchanged) update.mutate(folder)
-        }}
-      >
-        <label className="field">
-          Google account
+        {member ? (
+          <span className="permission-email">{member.email}</span>
+        ) : (
           <Input
             type="email"
-            placeholder="name@example.com"
+            aria-label="Google account email"
+            placeholder="Google account email"
             value={email}
+            onChange={(e) => setEmail(e.target.value)}
             required
             maxLength={254}
-            onChange={(e) => setEmail(e.target.value)}
-            disabled={!!member || busy}
-          />
-        </label>
-        <div className="access-target">
-          <FolderOpen size={17} />
-          {folders.length > 1 ? (
-            <select
-              aria-label="Folder"
-              disabled={busy}
-              value={folderKey}
-              onChange={(e) => {
-                setFolderKey(e.target.value)
-                setKeys(selected())
-              }}
-            >
-              {folders.map((f) => (
-                <option key={scopeId(f)} value={scopeId(f)}>
-                  {f.folderName}
-                </option>
-              ))}
-            </select>
-          ) : (
-            <strong>{folder?.folderName}</strong>
-          )}
-        </div>
-        {folder?.owner ? (
-          <div className="access-grid">
-            {groups.map(({ name, icon: Icon, keys: options }) => (
-              <fieldset key={name} disabled={busy}>
-                <legend>
-                  <Icon size={15} />
-                  {name}
-                </legend>
-                <div>
-                  {options.map((key) => (
-                    <label key={key}>
-                      <input
-                        type="checkbox"
-                        checked={keys.has(key)}
-                        disabled={key === "view"}
-                        onChange={() =>
-                          setKeys((previous) => {
-                            const next = new Set(previous)
-                            if (next.has(key)) next.delete(key)
-                            else next.add(key)
-                            return next
-                          })
-                        }
-                      />
-                      <span aria-hidden>
-                        <Check size={13} />
-                      </span>
-                      {labels[key]}
-                    </label>
-                  ))}
-                </div>
-              </fieldset>
-            ))}
-          </div>
-        ) : (
-          <p className="access-note">
-            {folder
-              ? "You can invite viewers. Only the owner can grant other permissions."
-              : "You no longer have access to this folder."}
-          </p>
-        )}
-        {folder?.owner && (
-          <p className="access-note">
-            {keys.has("canInvite") || keys.has("canRemove")
-              ? "Access permissions show the user list. Only the owner can change permissions."
-              : keys.size === 1
-                ? "View includes video playback. Download allows saving originals."
-                : "Edits apply to shared catalog items. Google Drive files stay unchanged."}
-          </p>
-        )}
-        <div className="dialog-footer">
-          <Button
-            type="button"
-            variant="outline"
             disabled={busy}
-            onClick={close}
-          >
-            Cancel
-          </Button>
-          <Button disabled={busy || !folder || !email.trim() || unchanged}>
-            {busy ? "Saving…" : member ? "Save changes" : "Send invite"}
-          </Button>
-        </div>
-      </form>
-    </>
+          />
+        )}
+      </DialogHeader>
+      <div className="permission-body" data-list={listOpen}>
+        <nav aria-label="Folders" className="permission-rail">
+          <div className="permission-heading">
+            Folders <span>{rows.length}</span>
+          </div>
+          {rows.length > 5 && (
+            <div className="permission-search">
+              <Input
+                type="search"
+                aria-label="Find folders"
+                placeholder="Find folders…"
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter") e.preventDefault()
+                }}
+              />
+            </div>
+          )}
+          <div className="permission-scroll">
+            {visible.map(({ folder, id, keys, blocked, included, changed }) => (
+              <div
+                className="permission-row"
+                key={id}
+                data-current={id === current?.id || undefined}
+              >
+                <button
+                  type="button"
+                  aria-current={id === current?.id || undefined}
+                  onClick={() => {
+                    setActive(id)
+                    setListOpen(false)
+                  }}
+                  title={folder.folderName}
+                >
+                  <span className="permission-icon">
+                    <FolderOpen />
+                  </span>
+                  <span>
+                    <strong>{folder.folderName}</strong>
+                    <small>
+                      {blocked
+                        ? "Already invited"
+                        : included
+                          ? `${keys.size} permission${keys.size === 1 ? "" : "s"}${member && changed ? " · Edited" : ""}`
+                          : "Not included"}
+                    </small>
+                  </span>
+                </button>
+                {!member && !blocked && (
+                  <button
+                    type="button"
+                    className="permission-include"
+                    aria-label={`Include ${folder.folderName}`}
+                    aria-pressed={included}
+                    disabled={busy}
+                    onClick={() => {
+                      setActive(id)
+                      stage(id, { keys: selected(), included: !included })
+                    }}
+                  >
+                    {included ? <Check /> : <Plus />}
+                  </button>
+                )}
+              </div>
+            ))}
+            {!visible.length && (
+              <p className="permission-empty">No matching folders.</p>
+            )}
+          </div>
+        </nav>
+        {current && (
+          <div className="permission-main">
+            <div className="permission-context">
+              <Button
+                type="button"
+                variant="ghost"
+                size="icon-sm"
+                className="permission-back"
+                aria-label="Back to folders"
+                onClick={() => setListOpen(true)}
+              >
+                <ArrowLeft />
+              </Button>
+              <div>
+                <h3 title={folderName}>{folderName}</h3>
+                <small>
+                  {current.blocked
+                    ? "Already invited"
+                    : current.included
+                      ? "Folder and subfolders"
+                      : "Choose permissions to include this folder"}
+                </small>
+              </div>
+              {!member && !current.blocked && (
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  disabled={busy}
+                  onClick={() =>
+                    stage(current.id, {
+                      keys: selected(),
+                      included: !current.included,
+                    })
+                  }
+                >
+                  {current.included ? (
+                    <>
+                      <Minus />
+                      Remove
+                    </>
+                  ) : (
+                    <>
+                      <Plus />
+                      Include
+                    </>
+                  )}
+                </Button>
+              )}
+            </div>
+            <div className="permission-scroll" key={current.id}>
+              {current.blocked ? (
+                <p className="permission-empty">
+                  This account already has access. You can edit its permissions
+                  in Users.
+                </p>
+              ) : (
+                groups.map(({ name, icon: Icon, keys }) =>
+                  !current.folder.owner && name !== "Media" ? null : (
+                    <fieldset key={name}>
+                      <legend>
+                        <Icon size={15} />
+                        {name}
+                      </legend>
+                      {keys.map((key) =>
+                        !current.folder.owner && key !== "view" ? null : (
+                          <PermissionLine
+                            key={key}
+                            name={key}
+                            checked={current.included && current.keys.has(key)}
+                            disabled={busy || (key === "view" && !!member)}
+                            toggle={toggle}
+                          />
+                        )
+                      )}
+                    </fieldset>
+                  )
+                )
+              )}
+              {!current.folder.owner && !current.blocked && (
+                <p className="permission-empty">
+                  Only the owner can grant other permissions.
+                </p>
+              )}
+            </div>
+          </div>
+        )}
+      </div>
+      <div className="dialog-footer">
+        <span aria-live="polite">
+          {changes.length} folder{changes.length === 1 ? "" : "s"}{" "}
+          {member ? "changed" : "selected"}
+        </span>
+        <Button type="button" variant="outline" disabled={busy} onClick={close}>
+          Cancel
+        </Button>
+        <Button disabled={busy || !changes.length || !address}>
+          {busy
+            ? "Saving…"
+            : member
+              ? "Save changes"
+              : changes.length > 1
+                ? "Send invites"
+                : "Send invite"}
+        </Button>
+      </div>
+    </form>
   )
 }
+
+const PermissionLine = memo(function PermissionLine({
+  name,
+  checked,
+  disabled,
+  toggle,
+}: {
+  name: Key
+  checked: boolean
+  disabled: boolean
+  toggle: (key: Key, on: boolean) => void
+}) {
+  return (
+    <label className="permission-line">
+      <span>
+        <strong>{labels[name]}</strong>
+        <small>{descriptions[name]}</small>
+      </span>
+      <Switch.Root
+        aria-label={labels[name]}
+        className="notice-switch"
+        disabled={disabled}
+        checked={checked}
+        onCheckedChange={(on) => toggle(name, on)}
+      >
+        <Switch.Thumb />
+      </Switch.Root>
+    </label>
+  )
+})
 
 export function MemberActions({
   folder,
@@ -291,7 +524,7 @@ export function MemberActions({
     <div className="access-actions">
       {folder.owner && (
         <AccessDialog
-          folders={[folder]}
+          initialFolder={folder}
           member={member}
           trigger={
             <Button
@@ -378,7 +611,7 @@ export function FolderMembers({ folder }: { folder: FolderAccess }) {
         {folder.canInvite && (
           <div className="dialog-footer">
             <AccessDialog
-              folders={[folder]}
+              initialFolder={folder}
               trigger={
                 <Button>
                   <UserRoundPlus />

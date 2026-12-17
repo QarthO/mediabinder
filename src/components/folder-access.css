@@ -4,105 +4,15 @@
   overflow-wrap: anywhere;
 }
 .access-dialog .dialog-header h2,
-.access-target,
-.access-grid legend,
 .access-actions,
 .access-person {
   display: flex;
   align-items: center;
   gap: 0.55rem;
 }
-.access-dialog .dialog-header h2 svg,
-.access-target > svg,
-.access-grid legend svg {
-  color: var(--primary);
-  flex-shrink: 0;
-}
 .access-dialog .dialog-header h2 svg {
+  color: var(--primary);
   width: 1.2rem;
-}
-.access-target,
-.access-grid {
-  border: 1px solid var(--border);
-  font-size: 0.8rem;
-}
-.access-target {
-  padding: 0.65rem 0.85rem;
-  background: var(--muted);
-}
-.access-target select {
-  flex: 1;
-  min-width: 0;
-  background: var(--muted);
-}
-.access-grid {
-  border-top: none;
-}
-.access-grid fieldset {
-  padding: 0.75rem 0.85rem;
-  min-width: 0;
-}
-.access-grid fieldset + fieldset,
-.access-person {
-  border-top: 1px solid var(--border);
-}
-.access-grid legend {
-  float: left;
-  width: 100%;
-  font-weight: 550;
-  margin-bottom: 0.42rem;
-}
-.access-grid fieldset > div {
-  clear: both;
-  display: grid;
-  grid-template-columns: 1fr 1fr 1.2fr;
-  gap: 0.35rem;
-}
-.access-grid label {
-  display: flex;
-  align-items: center;
-  position: relative;
-  gap: 0.42rem;
-  cursor: pointer;
-  color: var(--muted-foreground);
-  font-size: 0.76rem;
-  min-height: 1.45rem;
-}
-.access-grid label:has(:checked),
-.access-grid label:hover {
-  color: var(--foreground);
-}
-.access-grid input {
-  position: absolute;
-  inset: 0;
-  opacity: 0;
-  width: 100%;
-  height: 100%;
-  cursor: pointer;
-}
-.access-grid input:disabled {
-  cursor: default;
-}
-.access-grid label span {
-  width: 1rem;
-  height: 1rem;
-  display: grid;
-  place-items: center;
-  border: 1px solid var(--input);
-  color: transparent;
-  flex: none;
-}
-.access-grid input:checked + span {
-  background: var(--primary);
-  color: var(--primary-foreground);
-  border-color: var(--primary);
-}
-.access-grid input:disabled + span {
-  opacity: 0.55;
-}
-.access-grid input:focus-visible + span {
-  outline: 2px solid var(--primary);
-  outline-offset: 3px;
 }
 .access-note,
 .access-person p {
@@ -119,40 +29,275 @@
   padding: 0.7rem 0;
   justify-content: space-between;
   font-size: 0.84rem;
+  border-top: 1px solid var(--border);
 }
-@media (max-width: 550px) {
-  .dialog-content.access-dialog {
-    padding: 1rem;
-  }
-  .access-grid fieldset > div {
-    grid-template-columns: 1fr 1fr;
-  }
-  .access-grid label {
-    min-height: 1.9rem;
-  }
+.dialog-content.permission-dialog {
+  max-width: 57rem;
+  height: min(41rem, 90dvh);
+  padding: 0;
+  overflow: hidden;
 }
-/* Keep the confirmation reachable while scrolling the permission list. */
-@media (max-height: 780px), (max-width: 550px) {
-  .access-dialog form > .dialog-footer {
-    position: sticky;
-    bottom: -1.35rem;
-    padding: 0.75rem 0;
-    margin: 0.75rem 0 -0.75rem;
-    border-top: 1px solid var(--border);
-    background: var(--surface);
-  }
+.permission-form,
+.permission-main,
+.permission-rail {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  min-width: 0;
 }
-@media (max-width: 550px) {
-  .access-dialog form > .dialog-footer {
-    bottom: -1rem;
+.permission-form {
+  height: 100%;
+}
+.permission-form .dialog-header,
+.permission-form .dialog-header h2,
+.permission-heading,
+.permission-row,
+.permission-row button,
+.permission-context,
+.permission-line,
+.permission-main legend {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+}
+.permission-form .dialog-header {
+  flex: none;
+  border-bottom: 1px solid var(--border);
+  padding: 0.95rem 3.6rem 0.95rem 1.2rem;
+  margin: 0;
+  gap: 1.1rem;
+}
+.permission-dialog .dialog-close {
+  top: 1.35rem;
+  right: 1.3rem;
+}
+.permission-form .dialog-header h2 {
+  font-weight: 600;
+  font-size: 1.125rem;
+  flex: none;
+}
+.permission-form .dialog-header input {
+  flex: 1;
+  height: 2.15rem;
+}
+.permission-icon {
+  display: grid;
+  place-items: center;
+  border: 1px solid var(--border);
+  background: var(--background);
+  color: var(--muted-foreground);
+  width: 2rem;
+  height: 2rem;
+  flex: none;
+}
+.permission-icon svg {
+  width: 1rem;
+}
+.permission-form h2 .permission-icon {
+  width: 2.25rem;
+  height: 2.25rem;
+  background: var(--muted);
+  color: var(--primary);
+}
+.permission-form h2 .permission-icon svg {
+  width: 1.2rem;
+}
+.permission-body {
+  display: grid;
+  grid-template-columns: 16rem minmax(0, 1fr);
+  flex: 1;
+  min-height: 0;
+}
+.permission-rail {
+  border-right: 1px solid var(--border);
+  background: var(--sidebar);
+}
+.permission-heading {
+  padding: 1rem;
+  gap: 0.45rem;
+  font-size: 0.825rem;
+  font-weight: 550;
+}
+.permission-heading span {
+  font-variant-numeric: tabular-nums;
+  color: var(--muted-foreground);
+  font-weight: 400;
+}
+.permission-scroll {
+  overflow: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  flex: 1;
+  min-height: 0;
+}
+.permission-search {
+  padding: 0 0.9rem 0.75rem;
+}
+.permission-row {
+  padding-right: 0.7rem;
+  gap: 0.25rem;
+  position: relative;
+}
+.permission-row:hover,
+.permission-line:has(:enabled):hover {
+  background: var(--muted);
+}
+.permission-row[data-current] {
+  background: var(--surface-raised);
+  box-shadow: inset 2px 0 var(--primary);
+}
+.permission-row[data-current] .permission-icon {
+  color: var(--primary);
+}
+.permission-row button:first-child {
+  flex: 1;
+  text-align: left;
+  min-width: 0;
+  padding: 0.7rem 0 0.7rem 0.95rem;
+  gap: 0.62rem;
+}
+.permission-row button > span:last-child,
+.permission-context > div {
+  min-width: 0;
+}
+.permission-row strong,
+.permission-context h3,
+.permission-email {
+  display: block;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.permission-form strong {
+  font-size: 0.813rem;
+  font-weight: 530;
+}
+.permission-form small,
+.permission-empty,
+.permission-email,
+.permission-form .dialog-footer > span {
+  display: block;
+  font-size: 0.75rem;
+  color: var(--muted-foreground);
+}
+.permission-row .permission-include {
+  width: 1.65rem;
+  height: 1.65rem;
+  justify-content: center;
+  color: var(--muted-foreground);
+  border: 1px solid var(--input);
+}
+.permission-include[aria-pressed="true"] {
+  color: var(--primary);
+  background: var(--accent);
+  border-color: transparent;
+}
+.permission-include:hover {
+  border-color: var(--primary);
+}
+.permission-include svg {
+  width: 0.95rem;
+}
+.permission-context {
+  padding: 0.8rem 1.15rem;
+  border-bottom: 1px solid var(--border);
+}
+.permission-context h3 {
+  font-weight: 600;
+  font-size: 0.95rem;
+}
+.permission-context > div {
+  flex: 1;
+}
+.permission-back[data-slot] {
+  display: none;
+}
+.permission-main fieldset {
+  min-width: 0;
+  padding: 0.5rem 0 0.65rem;
+}
+.permission-main fieldset + fieldset {
+  border-top: 1px solid var(--border);
+}
+.permission-main legend {
+  float: left;
+  width: 100%;
+  padding: 0.3rem 1.15rem;
+  gap: 0.45rem;
+  font-size: 0.775rem;
+  color: var(--primary);
+  font-weight: 550;
+}
+.permission-line {
+  clear: both;
+  justify-content: space-between;
+  cursor: pointer;
+  padding: 0.48rem 1.15rem;
+}
+.permission-line span {
+  min-width: 0;
+}
+.permission-line .notice-switch {
+  flex: none;
+}
+.permission-line:has(:disabled) {
+  cursor: default;
+}
+.permission-empty {
+  padding: 1rem;
+}
+.permission-form .dialog-footer {
+  margin: 0;
+  border-top: 1px solid var(--border);
+  padding: 0.8rem 1.2rem;
+}
+.permission-form .dialog-footer > span {
+  margin-right: auto;
+  font-variant-numeric: tabular-nums;
+}
+@media (max-width: 760px) {
+  .permission-body {
+    grid-template-columns: minmax(0, 1fr);
   }
-  .access-grid fieldset {
-    padding: 0.5rem 0.7rem;
+  .permission-body[data-list="true"] .permission-main,
+  .permission-body[data-list="false"] .permission-rail {
+    display: none;
   }
-  .access-grid legend {
-    margin-bottom: 0.15rem;
+  .permission-back[data-slot] {
+    display: inline-flex;
   }
-  .access-grid fieldset > div {
-    row-gap: 0;
+  .permission-rail {
+    border: none;
+  }
+  .permission-form .dialog-header {
+    flex-wrap: wrap;
+    gap: 0.55rem;
+    padding: 0.75rem 1rem;
+  }
+  .permission-form .dialog-header input,
+  .permission-email {
+    flex-basis: 100%;
+  }
+  .permission-context,
+  .permission-form .dialog-footer {
+    padding: 0.7rem;
+  }
+  .permission-form .dialog-footer {
+    gap: 0.4rem;
+  }
+  .permission-form .dialog-footer > span {
+    font-size: 0.7rem;
+  }
+  .permission-line {
+    padding: 0.55rem 1rem;
+  }
+  .permission-dialog .dialog-close {
+    right: 1rem;
+    top: 1.1rem;
+  }
+  .dialog-content.permission-dialog {
+    width: calc(100% - 16px);
+    height: 96dvh;
+    max-height: 96dvh;
   }
 }
