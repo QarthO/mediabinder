@@ -1,4 +1,4 @@
-import { memo, useRef, useState } from "react"
+import { memo, useEffect, useRef, useState } from "react"
 import { useQuery, useQueryClient, useMutation } from "@tanstack/react-query"
 import {
   Link,
@@ -14,6 +14,7 @@ import {
   Folders,
   Unlink,
   Copy,
+  Check,
   RefreshCw,
   Users,
   UserRoundPlus,
@@ -248,6 +249,44 @@ function FolderSettings({ workspace }: Pick<Library, "workspace">) {
   )
 }
 
+function CopyAddress({ address }: { address: string }) {
+  const [copied, setCopied] = useState(false)
+  const timeout = useRef<number>(undefined)
+  useEffect(() => () => window.clearTimeout(timeout.current), [])
+  async function copy() {
+    try {
+      await navigator.clipboard.writeText(address)
+      window.clearTimeout(timeout.current)
+      setCopied(true)
+      timeout.current = window.setTimeout(() => setCopied(false), 1800)
+    } catch {
+      setCopied(false)
+      toast.error(
+        "Could not copy address",
+        "Check your clipboard permissions and try again."
+      )
+    }
+  }
+  return (
+    <button
+      type="button"
+      className="settings-address"
+      data-copied={copied}
+      aria-label={`Copy ${address}`}
+      onClick={copy}
+    >
+      {address}
+      <span aria-hidden>
+        <Copy size={14} />
+        <Check size={14} />
+      </span>
+      <span role="status" className="sr-only">
+        {copied ? "Address copied" : ""}
+      </span>
+    </button>
+  )
+}
+
 function FolderDiscovery({
   workspace,
   syncing,
@@ -288,29 +327,8 @@ function FolderDiscovery({
       <div className="settings-link-row">
         <p>
           In Google Drive, share a folder you own or edit with{" "}
-          <button
-            type="button"
-            className="settings-address"
-            aria-label={`Copy ${address}`}
-            onClick={async () => {
-              try {
-                await navigator.clipboard.writeText(address)
-                toast.success(
-                  "Address copied",
-                  "Paste the sync address in Google Drive’s sharing dialog."
-                )
-              } catch {
-                toast.error(
-                  "Could not copy address",
-                  "Check your clipboard permissions and try again."
-                )
-              }
-            }}
-          >
-            {address}
-            <Copy size={14} />
-          </button>{" "}
-          as a Viewer. Only the Drive owner can invite MediaBinder viewers.
+          <CopyAddress address={address} /> as a Viewer. Only the Drive owner
+          can invite MediaBinder viewers.
         </p>
         <Button
           disabled={folders.isFetching || busy}
