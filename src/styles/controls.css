@@ -309,29 +309,3 @@
     display: none;
   }
 }
-
-.detail-navigation {
-  display: flex;
-  align-items: center;
-  gap: 4px;
-  flex-shrink: 0;
-}
-.detail-navigation span {
-  min-width: 52px;
-  text-align: center;
-  font-size: 0.75rem;
-  color: var(--muted-foreground);
-  font-variant-numeric: tabular-nums;
-}
-.detail-navigation button:disabled {
-  opacity: 0.3;
-  cursor: default;
-}
-@media (max-width: 760px) {
-  .detail-navigation {
-    gap: 0;
-  }
-  .detail-navigation span {
-    min-width: 38px;
-  }
-}

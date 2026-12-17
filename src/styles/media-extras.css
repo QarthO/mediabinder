@@ -103,7 +103,7 @@
 }
 .media-reveal {
   position: absolute;
-  inset: 0 0 40px;
+  inset: 0;
   z-index: 1;
   display: grid;
   place-items: center;
@@ -199,19 +199,4 @@ tbody[aria-label="Scrollable media rows"]:focus-visible {
     animation: none;
     opacity: 0.5;
   }
-}
-
-/* A preview rendered by Google instead of the original file: the caption
-   gets a second row for the notice, so the room under the image grows. */
-.detail-preview[data-rendered] {
-  padding-bottom: 92px;
-}
-.preview-caption[data-rendered] {
-  flex-wrap: wrap;
-  row-gap: 6px;
-}
-.preview-caption[data-rendered] .preview-notice {
-  order: 1;
-  flex: 1 0 100%;
-  white-space: normal;
 }

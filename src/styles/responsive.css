@@ -78,9 +78,6 @@
   .filter-search {
     width: 180px;
   }
-  .detail-dialog {
-    grid-template-columns: minmax(0, 1fr) 320px;
-  }
 }
 @media (max-width: 760px) {
   .sidebar {
@@ -182,27 +179,6 @@
   }
   .library-footer > span:last-child {
     display: none;
-  }
-  .detail-dialog {
-    display: block;
-    width: calc(100% - 24px);
-    height: 90dvh;
-    overflow: auto;
-  }
-  .detail-preview {
-    height: 300px;
-    padding-top: 35px;
-  }
-  .detail-panel {
-    overflow: visible;
-    border-left: 0;
-    border-top: 1px solid var(--border);
-  }
-  .detail-dialog .dialog-close {
-    background: #151c27;
-    padding: 5px;
-    top: 8px;
-    right: 8px;
   }
   .settings-section-heading {
     padding: 16px;

@@ -1,6 +1,6 @@
-import { Fragment, memo, type Ref } from "react"
+import { Fragment, memo } from "react"
 import { useQuery } from "@tanstack/react-query"
-import { ArrowUpRight, ChevronRight, Copy } from "lucide-react"
+import { ChevronRight, Copy } from "lucide-react"
 import { toast } from "sonner"
 import { Button } from "./ui/button"
 import { action } from "@/lib/api"
@@ -51,16 +51,8 @@ function CopyRow({ copy }: { copy: ItemCopy }) {
       <small className="copy-meta">
         {bytes(copy.size)} · {dateValue(copy.uploaded_at)}
       </small>
-      <div className="copy-actions">
-        <a
-          href={`https://drive.google.com/file/d/${copy.drive_id}/view`}
-          target="_blank"
-          rel="noopener noreferrer"
-        >
-          Open in Drive
-          <ArrowUpRight size={13} />
-        </a>
-        {known.length > 0 && (
+      {known.length > 0 && (
+        <div className="copy-actions">
           <Button
             type="button"
             variant="ghost"
@@ -77,8 +69,8 @@ function CopyRow({ copy }: { copy: ItemCopy }) {
             <Copy />
             Copy path
           </Button>
-        )}
-      </div>
+        </div>
+      )}
     </li>
   )
 }
@@ -91,19 +83,15 @@ function CopyRow({ copy }: { copy: ItemCopy }) {
 export function CopiesSection({
   catalogId,
   count,
-  ref,
 }: {
   catalogId: string
   count: number
-  ref?: Ref<HTMLElement>
 }) {
   const copies = useQuery(copiesQuery(catalogId))
   return (
     <section
       id="detail-copies"
       className="detail-copies"
-      ref={ref}
-      tabIndex={-1}
       aria-labelledby="detail-copies-heading"
     >
       <div className="section-heading">

@@ -70,118 +70,6 @@
   font-size: 0.75rem;
   color: var(--muted-foreground);
 }
-.detail-dialog {
-  width: calc(100% - 64px);
-  max-width: 1150px;
-  height: min(780px, 90dvh);
-  padding: 0;
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) 345px;
-  overflow: hidden;
-}
-.detail-preview {
-  position: relative;
-  background: #0c1016;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  min-height: 0;
-  padding: 25px 20px 65px;
-}
-.detail-preview > img,
-.detail-preview > video {
-  max-width: 100%;
-  max-height: 100%;
-  object-fit: contain;
-}
-.preview-caption {
-  position: absolute;
-  bottom: 0;
-  left: 0;
-  right: 0;
-  padding: 15px 20px;
-  display: flex;
-  align-items: center;
-  gap: 15px;
-  background: #131922;
-  border-top: 1px solid #252e3c;
-  color: #879bb6;
-  font: 0.75rem var(--font-mono);
-}
-.preview-caption span {
-  overflow: hidden;
-  white-space: nowrap;
-  text-overflow: ellipsis;
-}
-.preview-caption a {
-  margin-left: auto;
-}
-.detail-panel {
-  overflow-y: auto;
-  padding: 26px 23px;
-  border-left: 1px solid #303a49;
-}
-.detail-panel .dialog-header {
-  padding-right: 16px;
-}
-.detail-panel .dialog-header h2 {
-  font-size: 1.125rem;
-}
-.file-facts {
-  font-size: 0.75rem;
-  border-top: 1px solid var(--border);
-  border-bottom: 1px solid var(--border);
-  padding: 8px 0;
-}
-.file-facts > div {
-  display: flex;
-  justify-content: space-between;
-  gap: 14px;
-  padding: 5px 0;
-}
-.file-facts dt {
-  color: #6f819b;
-  flex-shrink: 0;
-}
-.file-facts dd {
-  margin: 0;
-  text-align: right;
-  overflow-wrap: anywhere;
-  color: #9aaec9;
-  font: 0.75rem var(--font-mono);
-}
-.set-checkboxes {
-  margin: 20px 0;
-}
-.set-checkboxes legend {
-  font-size: 0.8125rem;
-  margin-bottom: 8px;
-  color: var(--foreground);
-}
-.set-checkboxes label {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  font-size: 0.8125rem;
-  color: #9fafc6;
-  padding: 6px 0;
-}
-.set-checkboxes input {
-  accent-color: var(--primary);
-}
-.set-checkboxes p {
-  font-size: 0.8125rem;
-  color: #788ba6;
-}
-.save-button {
-  width: 100%;
-  margin-top: 8px;
-}
-.detail-posts {
-  margin-top: 26px;
-  padding-top: 18px;
-  border-top: 1px solid var(--border);
-}
 .section-heading {
   display: flex;
   align-items: center;
@@ -192,10 +80,6 @@
   font: 0.75rem var(--font-mono);
   margin-left: 5px;
   color: var(--muted-foreground);
-}
-.detail-posts > p {
-  font-size: 0.8125rem;
-  line-height: 1.8;
 }
 .linked-post {
   display: flex;
@@ -266,13 +150,6 @@
 .preview-error p {
   margin: 12px 0;
   font-size: 0.875rem;
-}
-.preview-error a {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  color: var(--primary);
-  font-size: 0.8125rem;
 }
 .command-dialog {
   padding: 0;

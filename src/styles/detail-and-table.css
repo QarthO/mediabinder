@@ -110,9 +110,9 @@
 }
 
 .detail-dialog {
-  width: calc(100vw - 48px);
+  width: calc(100vw - 40px);
   max-width: 1900px;
-  height: calc(100dvh - 48px);
+  height: calc(100dvh - 40px);
   max-height: none;
   display: flex;
   flex-direction: column;
@@ -122,55 +122,69 @@
 .detail-header {
   display: flex;
   align-items: center;
-  gap: 24px;
-  padding: 20px 24px;
+  gap: 6px;
+  padding: 10px 14px 10px 20px;
   border-bottom: 1px solid var(--border);
-  background: var(--surface);
-  flex-shrink: 0;
+  color: var(--muted-foreground);
 }
 .detail-header .dialog-header {
   flex: 1;
   min-width: 0;
   padding: 0;
-  margin: 0;
+  margin: 0 6px;
 }
 .detail-header h2 {
-  font-size: 1.25rem;
-  line-height: 1.3;
-  margin: 3px 0;
+  color: var(--foreground);
+  font-size: 0.9375rem;
+  letter-spacing: -0.015em;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.detail-header .dialog-header p {
-  margin: 0;
-  font-size: 0.75rem;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.detail-drive-link {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  color: var(--muted-foreground);
+.detail-position {
+  margin-right: 8px;
   font-size: 0.8125rem;
+  font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }
-.detail-drive-link:hover {
+.detail-dialog .icon-button {
+  width: 36px;
+  height: 36px;
+  flex-shrink: 0;
+}
+.detail-dialog .icon-button:not(:disabled):hover {
+  color: var(--foreground);
+  background: var(--surface-raised);
+}
+.detail-header .icon-button[aria-pressed="true"] {
+  background: var(--accent);
   color: var(--primary);
 }
 .detail-body {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 400px;
+  grid-template-columns: minmax(0, 1fr) clamp(315px, 27vw, 410px);
+  grid-template-rows: minmax(0, 1fr);
   flex: 1;
   min-height: 0;
 }
-.detail-preview {
+.detail-body[data-expanded] {
+  grid-template-columns: minmax(0, 1fr);
+}
+.detail-stage {
+  display: flex;
+  flex-direction: column;
   min-width: 0;
   min-height: 0;
-  padding: 24px 24px 66px;
-  background: radial-gradient(ellipse at center, #1d232d, #0c0f14 75%);
+  background: #090a0c;
+}
+.detail-preview {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
 }
 .detail-preview > img,
 .detail-preview > video {
@@ -178,82 +192,128 @@
   height: 100%;
   object-fit: contain;
 }
-/* Google Drive's player, when the browser can't decode the video itself. */
-.detail-preview > iframe {
+.preview-notice {
+  position: absolute;
+  bottom: 10px;
+  left: 12px;
+  background: #090a0ccd;
+  padding: 3px 7px;
+  font-size: 0.75rem;
+}
+.media-reel {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  border-top: 1px solid var(--border);
+  padding: 10px 12px;
+  background: var(--background);
+}
+.media-reel .icon-button:disabled {
+  opacity: 0.35;
+}
+.reel-scroll {
+  flex: 1;
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+  scrollbar-width: thin;
+  scrollbar-color: var(--input) transparent;
+}
+.reel-track {
+  position: relative;
+  margin-inline: auto;
+  height: 58px;
+}
+.reel-frame {
+  position: absolute;
+  top: 2px;
+  height: 54px;
+  padding: 2px;
+  border: 2px solid transparent;
+  opacity: 0.68;
+}
+.reel-frame:hover,
+.reel-frame[aria-current] {
+  opacity: 1;
+}
+.reel-frame[aria-current] {
+  border-color: var(--primary);
+}
+.reel-frame img {
   width: 100%;
   height: 100%;
-  border: 0;
-  border-radius: 4px;
-  background: #000;
+  object-fit: cover;
 }
-.preview-caption {
-  justify-content: space-between;
-  background: transparent;
-  border: 0;
-  color: var(--muted-foreground);
-  font-size: 0.75rem;
+.reel-frame > svg {
+  position: absolute;
+  bottom: 5px;
+  left: 5px;
+  background: #090a0cbf;
+  padding: 2px;
+}
+.reel-frame .thumbnail-fallback {
+  min-height: 0;
+  background: var(--surface);
+}
+.reel-frame .thumbnail-fallback span {
+  display: none;
 }
 .detail-panel {
   display: flex;
   flex-direction: column;
-  padding: 0;
   overflow: hidden;
-  background: var(--surface);
-  min-height: 0;
+  border-left: 1px solid var(--border);
+}
+.detail-panel[hidden] {
+  display: none;
 }
 .detail-scroll {
   overflow-y: auto;
   overscroll-behavior: contain;
   flex: 1;
-  min-height: 0;
-  padding: 24px;
+  padding: 20px;
 }
-.inspector-heading {
-  margin-bottom: 24px;
-}
-.inspector-heading h3 {
-  font-size: 1rem;
-  font-weight: 600;
-}
-.inspector-heading p {
-  font-size: 0.8125rem;
-  color: var(--muted-foreground);
-  margin: 5px 0 0;
+.detail-panel form {
+  display: grid;
+  gap: 16px;
 }
 .detail-panel .field {
-  font-size: 0.75rem;
-  margin-bottom: 22px;
+  min-width: 0;
+  margin: 0;
+  font-weight: 520;
 }
 .detail-panel [data-slot="input"] {
-  font-size: 0.875rem;
-  height: 40px;
+  height: 36px;
+  font-weight: 400;
+}
+.detail-scroll > section {
+  margin-top: 20px;
+  padding-top: 16px;
+  border-top: 1px solid var(--border);
 }
 .file-facts {
-  margin-top: 26px;
-  padding: 14px 0;
+  display: grid;
+  margin-top: 10px;
+  gap: 8px;
+  font-size: 0.8125rem;
+  font-variant-numeric: tabular-nums;
 }
 .file-facts > div {
-  padding: 7px 0;
+  display: flex;
+  justify-content: space-between;
+  gap: 16px;
 }
 .file-facts dt {
   color: var(--muted-foreground);
+  flex-shrink: 0;
 }
 .file-facts dd {
-  color: var(--foreground);
+  text-align: right;
+  overflow-wrap: anywhere;
 }
 .detail-actions {
   border-top: 1px solid var(--border);
-  padding: 16px 24px;
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-  flex-shrink: 0;
+  padding: 14px 20px;
   background: var(--surface);
-}
-.detail-actions span {
-  text-align: center;
-  font-size: 0.75rem;
-  color: var(--muted-foreground);
 }
 .detail-actions [data-slot="button"] {
   width: 100%;
@@ -272,9 +332,6 @@
   .data-table th {
     padding-left: 12px;
     padding-right: 12px;
-  }
-  .detail-body {
-    grid-template-columns: minmax(0, 1fr) 350px;
   }
 }
 @media (max-width: 760px) {
@@ -300,27 +357,30 @@
   .detail-dialog {
     width: 100vw;
     height: 100dvh;
-    max-height: 100dvh;
+    border: 0;
   }
   .detail-header {
-    padding: 14px 16px;
-    gap: 12px;
+    padding: 8px;
+    gap: 2px;
   }
-  .detail-drive-link {
-    font-size: 0;
-  }
-  .detail-header h2 {
-    font-size: 1rem;
+  .detail-header > svg {
+    display: none;
   }
   .detail-body {
     display: flex;
     flex-direction: column;
     overflow-y: auto;
+    overscroll-behavior-y: contain;
   }
-  .detail-preview {
-    height: 44dvh;
-    min-height: 250px;
-    flex-shrink: 0;
+  .detail-stage {
+    flex: 0 0 max(260px, 54dvh);
+  }
+  .detail-body[data-expanded] .detail-stage {
+    flex: 1;
+  }
+  .media-reel {
+    gap: 4px;
+    padding: 6px 4px;
   }
   .detail-panel {
     overflow: visible;
@@ -330,6 +390,8 @@
   }
   .detail-scroll {
     overflow: visible;
+    flex: none;
+    padding: 16px;
   }
   .detail-panel [data-slot="input"] {
     font-size: 1rem;
@@ -337,6 +399,7 @@
   .detail-actions {
     position: sticky;
     bottom: 0;
+    z-index: 1;
   }
   .settings-section-heading {
     flex-wrap: wrap;
@@ -372,9 +435,7 @@
     font-size: 1rem;
   }
 }
-/* "N copies": a muted badge in the table and cards, a button in the detail. */
-.copy-badge,
-.copies-link {
+.copy-badge {
   display: inline-flex;
   align-items: center;
   flex-shrink: 0;
@@ -389,24 +450,6 @@
 }
 .media-info .copy-badge {
   margin-left: 1px;
-}
-.copies-link {
-  margin-left: 8px;
-  cursor: pointer;
-  transition:
-    color 150ms,
-    border-color 150ms;
-}
-.copies-link:hover {
-  color: var(--primary);
-  border-color: var(--primary);
-}
-.detail-copies {
-  margin-top: 26px;
-  padding-top: 18px;
-  border-top: 1px solid var(--border);
-  scroll-margin-top: 8px;
-  outline: none;
 }
 .copy-list {
   list-style: none;
@@ -471,16 +514,6 @@
   align-items: center;
   gap: 4px 12px;
   margin-top: 2px;
-}
-.copy-actions a {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  font-size: 0.8125rem;
-  color: var(--primary);
-}
-.copy-actions a:hover {
-  text-decoration: underline;
 }
 .copy-actions button {
   margin-left: -4px;
