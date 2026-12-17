@@ -30,7 +30,8 @@ import {
 import {
   changeAccess,
   folderAccess,
-  accessActivity,
+  accessPage,
+  accessPageInput,
   setEditor,
   viewerRoots,
 } from "./folder-invites.server"
@@ -398,8 +399,9 @@ const sourceActions = {
   "folder-access": mutation("folder-access", {
     run: (_, { userId }) => folderAccess(userId),
   }),
-  "access-activity": mutation("access-activity", {
-    run: (_, { userId }) => accessActivity(userId),
+  "access-page": mutation("access-page", {
+    input: accessPageInput,
+    run: (value, { userId }) => accessPage(userId, value),
   }),
   "update-access": mutation("update-access", {
     input: permissions,

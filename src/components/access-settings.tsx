@@ -1,192 +1,378 @@
-import { permissionNames } from "./permission-picker"
-import { useState } from "react"
-import { useQuery } from "@tanstack/react-query"
+import { memo, useMemo, useRef, useState } from "react"
+import { keepPreviousData, useInfiniteQuery } from "@tanstack/react-query"
 import {
-  Activity,
+  createTableHook,
+  FlexRender,
+  rowSortingFeature,
+  tableFeatures,
+  type SortingState,
+  type Row,
+} from "@tanstack/react-table"
+import {
   FolderOpen,
   ShieldCheck,
   UserRoundMinus,
   UserRoundPlus,
-  Users,
+  Eye,
+  Pencil,
+  ArrowDown,
+  ArrowUp,
 } from "lucide-react"
 import { action } from "@/lib/api"
-import type { AccessEvent } from "@/lib/folder-access"
+import type { AccessPage, AccessRow } from "@/lib/folder-access"
 import { isoDate } from "@/lib/utils"
-import { AccessDialog, MemberActions, useFolderAccess } from "./folder-access"
+import { AccessDialog, MemberActions } from "./folder-access"
+import { permissionNames, roleSummary } from "./permission-picker"
+import { MediaSearch } from "./media-search"
+import { SortHeader, VirtualTable } from "./virtual-table"
 import { Button } from "./ui/button"
-import { Input } from "./ui/input"
-
-export function UsersSettings() {
-  const { data, isError, refetch } = useFolderAccess()
-  const [search, setSearch] = useState("")
-  const term = search.trim().toLowerCase()
-  const folders = data?.filter((folder) => folder.canInvite) ?? []
-  const entries =
-    data?.flatMap((folder) =>
-      folder.members.map((member) => ({ folder, member }))
-    ) ?? []
-  const visible = entries.filter(
-    ({ folder, member }) =>
-      member.email.includes(term) ||
-      folder.folderName.toLowerCase().includes(term)
-  )
-  return (
-    <section className="settings-panel access-settings">
-      <header>
-        <h2>
-          <Users />
-          Users <span>{new Set(entries.map((e) => e.member.email)).size}</span>
-        </h2>
-        <div className="access-tools">
-          {entries.length > 0 && (
-            <Input
-              type="search"
-              aria-label="Search users or folders"
-              placeholder="Search users or folders…"
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-            />
-          )}
-          {folders.length > 0 && (
-            <AccessDialog
-              trigger={
-                <Button size="sm">
-                  <UserRoundPlus />
-                  Invite user
-                </Button>
-              }
-            />
-          )}
-        </div>
-      </header>
-      {isError ? (
-        <Button variant="outline" onClick={() => void refetch()}>
-          Retry loading users
-        </Button>
-      ) : !data ? (
-        <p className="settings-empty">Loading users…</p>
-      ) : !visible.length ? (
-        <div className="settings-empty">
-          <Users size={28} />
-          <h3>{term ? "No matches" : "No users to show"}</h3>
-          <p>
-            {term
-              ? "Try another email or folder name."
-              : folders.length
-                ? "Invite a Google account to share a folder."
-                : "User lists appear here for folders you own or have permission to manage."}
-          </p>
-        </div>
-      ) : (
-        <table aria-label="Folder access" className="access-table">
-          <thead>
-            <tr>
-              <th>User</th>
-              <th>Folder</th>
-              <th>Permissions</th>
-              <th>
-                <span className="sr-only">Actions</span>
-              </th>
-            </tr>
-          </thead>
-          <tbody>
-            {visible.map(({ folder, member }) => (
-              <tr
-                key={JSON.stringify([
-                  folder.ownerId,
-                  folder.folderId,
-                  member.email,
-                ])}
-              >
-                <th scope="row">{member.email}</th>
-                <td>
-                  <span className="access-location">
-                    <FolderOpen size={15} />
-                    {folder.folderName}
-                  </span>
-                </td>
-                <td>{permissionNames(member)}</td>
-                <td>
-                  <MemberActions folder={folder} member={member} />
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      )}
-    </section>
-  )
-}
+import { Tooltip, TooltipTrigger, TooltipContent } from "./ui/tooltip"
+import "./access-settings.css"
 
 const events = {
-  invited: { icon: UserRoundPlus, action: "invited" },
-  removed: { icon: UserRoundMinus, action: "removed access for" },
-  changed: { icon: ShieldCheck, action: "changed permissions for" },
+  invited: { icon: UserRoundPlus, label: "Invited" },
+  removed: { icon: UserRoundMinus, label: "Removed" },
+  changed: { icon: ShieldCheck, label: "Updated" },
 }
-export function ActivitySettings() {
-  const { data, isError, refetch } = useQuery({
-    queryKey: ["library", "folder-access", "activity"],
-    queryFn: () => action<AccessEvent[]>("access-activity"),
+
+function Role({ entry }: { entry: AccessRow }) {
+  if ("operation" in entry && entry.operation === "removed")
+    return <span>—</span>
+  const { role, delta } = roleSummary(entry)
+  const Icon = role === "Admin" ? ShieldCheck : role === "Editor" ? Pencil : Eye
+  const badge = (
+    <span className="access-role" data-role={role}>
+      <Icon size={14} />
+      {role}
+      {delta && <span>{delta}</span>}
+    </span>
+  )
+  return delta ? (
+    <Tooltip>
+      <TooltipTrigger asChild>{badge}</TooltipTrigger>
+      <TooltipContent>{permissionNames(entry)}</TooltipContent>
+    </Tooltip>
+  ) : (
+    badge
+  )
+}
+
+const features = tableFeatures({ rowSortingFeature })
+const { createAppColumnHelper, useAppTable } = createTableHook({ features })
+const col = createAppColumnHelper<AccessRow>()
+const email = col.accessor("email", {
+  header: "User",
+  sortDescFirst: false,
+  cell: ({ row }) => (
+    <strong title={row.original.email}>{row.original.email}</strong>
+  ),
+})
+const folder = col.accessor("folderName", {
+  header: "Folder",
+  sortDescFirst: false,
+  cell: ({ row }) => (
+    <span className="access-location">
+      <FolderOpen size={15} />
+      <span title={row.original.folderName}>{row.original.folderName}</span>
+    </span>
+  ),
+})
+const permissions = col.accessor((row) => row.rights.length, {
+  id: "permissions",
+  header: "Permissions",
+  cell: ({ row }) => <Role entry={row.original} />,
+})
+const users = col.columns([
+  email,
+  folder,
+  permissions,
+  col.display({
+    id: "actions",
+    enableSorting: false,
+    header: () => <span className="sr-only">Actions</span>,
+    cell: ({ row: { original } }) =>
+      "folder" in original ? (
+        <MemberActions folder={original.folder} member={original} />
+      ) : null,
+  }),
+])
+const dateFormat = new Intl.DateTimeFormat(undefined, {
+  month: "short",
+  day: "numeric",
+  year: "numeric",
+  hour: "numeric",
+  minute: "2-digit",
+})
+const activity = col.columns([
+  col.accessor((row) => ("operation" in row ? row.operation : ""), {
+    id: "operation",
+    header: "Action",
+    sortDescFirst: false,
+    cell: ({ row: { original } }) => {
+      if (!("operation" in original)) return null
+      const { icon: Icon, label } = events[original.operation]
+      return (
+        <span className="access-event" data-operation={original.operation}>
+          <Icon size={15} />
+          {label}
+        </span>
+      )
+    },
+  }),
+  email,
+  folder,
+  permissions,
+  col.accessor((row) => ("actor" in row ? row.actor : ""), {
+    id: "actor",
+    header: "Changed by",
+    sortDescFirst: false,
+    cell: ({ row: { original } }) =>
+      "actor" in original ? (
+        <span title={original.actor}>{original.actor}</span>
+      ) : null,
+  }),
+  col.accessor((row) => ("createdAt" in row ? row.createdAt : ""), {
+    id: "createdAt",
+    header: "Date",
+    sortDescFirst: true,
+    cell: ({ row: { original } }) => {
+      if (!("createdAt" in original)) return null
+      const date = isoDate(original.createdAt)
+      return <time dateTime={date}>{dateFormat.format(new Date(date))}</time>
+    },
+  }),
+])
+const rowId = (row: AccessRow) =>
+  "folder" in row
+    ? JSON.stringify([row.folder.ownerId, row.folder.folderId, row.email])
+    : String(row.id)
+const AccessTableRow = memo(function AccessTableRow({
+  row,
+  index,
+  start,
+  height,
+}: {
+  row: Row<typeof features, AccessRow>
+  index: number
+  start: number
+  height: number
+}) {
+  return (
+    <tr
+      onClick={(event) => {
+        const target = event.target
+        if (
+          !(target instanceof Element) ||
+          !event.currentTarget.contains(target) ||
+          target.closest("button,a,input,select")
+        )
+          return
+        event.currentTarget
+          .querySelector<HTMLButtonElement>(".access-edit")
+          ?.click()
+      }}
+      data-index={index}
+      aria-rowindex={index + 2}
+      style={{ height, transform: `translateY(${start}px)` }}
+    >
+      {row.getAllCells().map((cell) => (
+        <td key={cell.id} data-column={cell.column.id}>
+          <FlexRender cell={cell} />
+        </td>
+      ))}
+    </tr>
+  )
+})
+const noop = () => {}
+function AccessTable({ kind }: { kind: "users" | "activity" }) {
+  const history = kind === "activity"
+  const height = history ? 72 : 60
+  const [search, setSearch] = useState("")
+  const input = useRef<HTMLInputElement>(null)
+  const [sorting, setSorting] = useState<SortingState>([
+    { id: history ? "createdAt" : "email", desc: history },
+  ])
+  const { id: sort, desc } = sorting[0]
+  const query = useInfiniteQuery({
+    queryKey: ["library", "folder-access", kind, sort, desc, search],
+    initialPageParam: 0,
+    queryFn: ({ pageParam }) =>
+      action<AccessPage>("access-page", {
+        kind,
+        offset: pageParam,
+        sort,
+        desc,
+        search,
+      }),
+    getNextPageParam: (page) => page.next,
+    placeholderData: keepPreviousData,
     retry: false,
   })
+  const counts = query.data?.pages[0].counts
+  const data = useMemo(
+    () => query.data?.pages.flatMap((p) => p.rows) ?? [],
+    [query.data]
+  )
+  const table = useAppTable({
+    data,
+    columns: history ? activity : users,
+    state: { sorting },
+    onSortingChange: setSorting,
+    getRowId: rowId,
+    manualSorting: true,
+    enableMultiSort: false,
+    enableSortingRemoval: false,
+  })
+  const count = (history ? counts?.total : counts?.users) ?? 0
+  const failed = query.isError && !query.isFetchNextPageError
+  const more =
+    query.hasNextPage && !query.isFetching && !query.isError
+      ? query.fetchNextPage
+      : undefined
+  const label = history ? "Access activity" : "Folder access"
+  const headers = table.getHeaderGroups()[0].headers
   return (
-    <section className="settings-panel access-settings">
+    <section
+      className="settings-panel access-settings"
+      data-kind={kind}
+      aria-label={label}
+    >
       <header>
-        <h2>
-          <Activity />
-          Access activity
-        </h2>
-        <span className="muted text-xs">
-          Latest 100 changes to folders you manage
-        </span>
+        <MediaSearch
+          label={history ? "Search activity" : "Search users or folders"}
+          inputRef={input}
+          mobile={false}
+          expanded={false}
+          onSearch={setSearch}
+          onClose={noop}
+        />
+        {!history && counts?.canInvite && (
+          <AccessDialog
+            trigger={
+              <Button size="sm" aria-label="Invite user">
+                <UserRoundPlus />
+                <span>Invite user</span>
+              </Button>
+            }
+          />
+        )}
       </header>
-      {isError ? (
-        <Button variant="outline" onClick={() => void refetch()}>
-          Retry loading activity
-        </Button>
-      ) : !data ? (
-        <p className="settings-empty">Loading activity…</p>
-      ) : !data.length ? (
-        <div className="settings-empty">
-          <Activity size={28} />
-          <h3>No access changes yet</h3>
-          <p>Invitations, permission changes and removals will appear here.</p>
-        </div>
-      ) : (
-        <ol>
-          {data.map((event) => {
-            const { icon: Icon, action: verb } = events[event.operation]
-            const date = isoDate(event.createdAt)
-            return (
-              <li className="access-event" key={event.id}>
-                <Icon
-                  size={17}
-                  className={
-                    event.operation === "removed"
-                      ? "text-destructive"
-                      : "text-primary"
-                  }
-                />
-                <div>
-                  <strong>{event.actor}</strong> {verb}{" "}
-                  <strong>{event.email}</strong>
-                  <p>
-                    {event.folderName}
-                    {event.operation !== "removed" &&
-                      " · " + permissionNames(event)}
-                  </p>
-                </div>
-                <time dateTime={date}>
-                  {new Date(date).toLocaleString(undefined, {
-                    dateStyle: "medium",
-                    timeStyle: "short",
-                  })}
-                </time>
-              </li>
-            )
-          })}
-        </ol>
-      )}
+      <div className="access-sort">
+        <label>
+          Sort by{" "}
+          <select
+            aria-label="Sort by"
+            value={sort}
+            onChange={(event) => setSorting([{ id: event.target.value, desc }])}
+          >
+            {headers
+              .filter((h) => h.column.getCanSort())
+              .map((h) => (
+                <option key={h.id} value={h.column.id}>
+                  {String(h.column.columnDef.header)}
+                </option>
+              ))}
+          </select>
+        </label>
+        <button
+          type="button"
+          onClick={() => setSorting([{ id: sort, desc: !desc }])}
+        >
+          {desc ? "Descending" : "Ascending"}
+          {desc ? <ArrowDown size={14} /> : <ArrowUp size={14} />}
+        </button>
+      </div>
+      <VirtualTable
+        className="access-table"
+        label={label}
+        resetKey={JSON.stringify([search, sort, desc])}
+        rows={table.getRowModel().rows}
+        total={counts?.total}
+        rowHeight={height}
+        loadMore={more}
+        header={
+          <tr>
+            {headers.map((h) =>
+              h.column.getCanSort() ? (
+                <SortHeader
+                  key={h.id}
+                  sorted={h.column.getIsSorted()}
+                  onClick={h.column.getToggleSortingHandler()}
+                >
+                  <FlexRender header={h} />
+                </SortHeader>
+              ) : (
+                <th key={h.id} scope="col">
+                  <FlexRender header={h} />
+                </th>
+              )
+            )}
+          </tr>
+        }
+        spacer={(size) => (
+          <tr
+            aria-hidden="true"
+            className="table-spacer"
+            style={{ height: size }}
+          >
+            <td colSpan={headers.length} />
+          </tr>
+        )}
+        renderRow={(row, index, start) => (
+          <AccessTableRow
+            key={row.id}
+            row={row}
+            index={index}
+            start={start}
+            height={height}
+          />
+        )}
+        empty={
+          <tr className="access-empty">
+            <td colSpan={headers.length}>
+              {failed ? (
+                <Button
+                  variant="outline"
+                  size="sm"
+                  onClick={() => void query.refetch()}
+                >
+                  Retry loading
+                </Button>
+              ) : query.isPending ? (
+                "Loading…"
+              ) : search ? (
+                "No matches"
+              ) : history ? (
+                "No access changes yet"
+              ) : (
+                "No users yet"
+              )}
+            </td>
+          </tr>
+        }
+      />
+      <footer aria-live="polite">
+        <span>
+          {counts
+            ? `${count.toLocaleString()} ${history ? "event" : "user"}${count === 1 ? "" : "s"}`
+            : ""}
+        </span>
+        {query.isFetchNextPageError ? (
+          <button onClick={() => void query.fetchNextPage()}>
+            Retry loading more
+          </button>
+        ) : query.isFetching ? (
+          <span>Loading…</span>
+        ) : failed && data.length > 0 ? (
+          <button onClick={() => void query.refetch()}>Retry refresh</button>
+        ) : null}
+      </footer>
     </section>
   )
+}
+export function UsersSettings() {
+  return <AccessTable kind="users" />
+}
+export function ActivitySettings() {
+  return <AccessTable kind="activity" />
 }

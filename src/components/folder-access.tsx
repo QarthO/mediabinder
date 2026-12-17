@@ -15,7 +15,8 @@ import {
   Minus,
   FolderOpen,
   ShieldCheck,
-  UserRoundMinus,
+  Pencil,
+  Trash2,
   UserRoundPlus,
   Users,
 } from "lucide-react"
@@ -24,6 +25,7 @@ import {
   canEditMember,
   mediaRights,
   type FolderAccess,
+  type AccessFolder,
   type FolderMember,
   type MediaRight,
 } from "@/lib/folder-access"
@@ -48,7 +50,7 @@ export function useFolderAccess() {
     retry: false,
   })
 }
-function scopeId(folder: FolderAccess) {
+function scopeId(folder: AccessFolder) {
   return JSON.stringify([folder.ownerId, folder.folderId])
 }
 
@@ -57,7 +59,7 @@ export function AccessDialog({
   member,
   trigger,
 }: {
-  initialFolder?: FolderAccess
+  initialFolder?: AccessFolder
   member?: FolderMember
   trigger: ReactElement
 }) {
@@ -93,18 +95,36 @@ function sameKeys(a: Set<Key>, b: Set<Key>) {
   return a.size === b.size && [...a].every((key) => b.has(key))
 }
 
-function AccessForm({
-  initialFolder,
-  member,
-  close,
-  setBusy,
-}: {
-  initialFolder?: FolderAccess
+type AccessFormProps = {
+  initialFolder?: AccessFolder
   member?: FolderMember
   close: () => void
   setBusy: (busy: boolean) => void
-}) {
-  const { data = [] } = useFolderAccess()
+}
+
+function AccessForm(props: AccessFormProps) {
+  const { data, isError, refetch } = useFolderAccess()
+  if (!data)
+    return (
+      <div className="permission-empty">
+        <DialogTitle>
+          {props.member ? "Edit permissions" : "Invite user"}
+        </DialogTitle>
+        <DialogDescription>
+          {isError ? "Could not load folders." : "Loading folders…"}
+        </DialogDescription>
+        {isError && <Button onClick={() => void refetch()}>Retry</Button>}
+      </div>
+    )
+  return <LoadedAccessForm {...props} data={data} />
+}
+function LoadedAccessForm({
+  data,
+  member,
+  initialFolder,
+  close,
+  setBusy,
+}: AccessFormProps & { data: FolderAccess[] }) {
   const [email, setEmail] = useState(member?.email ?? "")
   const [active, setActive] = useState(() =>
     initialFolder ? scopeId(initialFolder) : ""
@@ -435,7 +455,7 @@ export function MemberActions({
   folder,
   member,
 }: {
-  folder: FolderAccess
+  folder: AccessFolder
   member: FolderMember
 }) {
   const [remove, setRemove] = useState(false)
@@ -455,11 +475,13 @@ export function MemberActions({
           member={member}
           trigger={
             <Button
-              size="sm"
-              variant="outline"
+              size="icon-sm"
+              variant="ghost"
+              className="access-edit"
+              title="Edit permissions"
               aria-label={`Edit permissions for ${member.email}`}
             >
-              Edit
+              <Pencil />
             </Button>
           }
         />
@@ -479,7 +501,7 @@ export function MemberActions({
               title="Remove access"
               aria-label={`Remove access for ${member.email}`}
             >
-              <UserRoundMinus className="text-destructive" />
+              <Trash2 className="text-destructive" />
             </Button>
           }
           onConfirm={async () => {

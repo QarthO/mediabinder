@@ -1,4 +1,4 @@
-import { mediaRights } from "./folder-access"
+import { mediaRights, type AccessPage } from "./folder-access"
 import { randomUUID } from "node:crypto"
 import { afterEach, beforeEach, expect, test, vi } from "vite-plus/test"
 import { describeMysql, useTestDatabase } from "@/test/database"
@@ -30,6 +30,20 @@ describeMysql("folder invitations", () => {
     vi.stubEnv("RESEND_FROM", "test@example.org")
   })
   afterEach(() => vi.unstubAllEnvs())
+  const page = async (
+    user: { id: string },
+    options: Record<string, unknown> = {}
+  ) =>
+    (await act(user, "access-page", {
+      kind: "users",
+      sort: "email",
+      desc: false,
+      offset: 0,
+      search: "",
+      ...options,
+    })) as AccessPage
+  const activity = async (user: { id: string }) =>
+    (await page(user, { kind: "activity", sort: "createdAt", desc: true })).rows
   const setup = async () => {
     const owner = await insertUser()
     const viewer = await insertUser()
@@ -132,8 +146,8 @@ describeMysql("folder invitations", () => {
     await act(viewer, "revoke-viewer", grant)
     expect((await library(target)).media).toEqual([])
     expect(await rejectedStatus(act(viewer, "invite-viewer", grant))).toBe(404)
-    expect(await act(viewer, "access-activity", {})).toEqual([])
-    expect(await act(owner, "access-activity", {})).toMatchObject([
+    expect(await activity(viewer)).toEqual([])
+    expect(await activity(owner)).toMatchObject([
       { actor: viewer.email, email: target.email, operation: "removed" },
       { actor: owner.email, email: viewer.email, operation: "changed" },
       { actor: viewer.email, email: target.email, operation: "invited" },
@@ -273,6 +287,54 @@ describeMysql("folder invitations", () => {
       )
     ).toBe(404)
   })
+  test("roster and activity pages sort and filter within the caller's grants", async () => {
+    const { owner, viewer, invite } = await setup()
+    const other = await insertUser()
+    await act(owner, "invite-viewer", { ...invite, canInvite: true })
+    await insertFolder(other.id, invite.folderId)
+    expect((await page(viewer)).counts).toMatchObject({
+      users: 1,
+      canInvite: true,
+    })
+    const keys = Array.from(
+      { length: 106 },
+      (_, i) => `demo${String(i).padStart(3, "0")}@example.test`
+    )
+    await execute(
+      "INSERT INTO folder_invites(owner_id,folder_id,email) VALUES " +
+        keys.map(() => "(?,?,?)").join(","),
+      keys.flatMap((key) => [owner.id, invite.folderId, key])
+    )
+    await execute(
+      "INSERT INTO folder_access_event(owner_id,folder_id,email,actor,operation,can_invite,can_remove) SELECT owner_id,folder_id,email,?,'invited',0,0 FROM folder_invites WHERE owner_id=? ORDER BY email",
+      [owner.email, owner.id]
+    )
+    const first = await page(owner, { search: "DEMO", desc: true })
+    expect(first.counts).toEqual({ users: 106, total: 106, canInvite: true })
+    expect(first.rows[0].email).toBe(keys.at(-1))
+    const second = await page(owner, {
+      search: "demo",
+      desc: true,
+      offset: first.next,
+    })
+    expect(second.rows[0].email).toBe(keys[55])
+    expect(
+      (
+        await page(owner, {
+          kind: "activity",
+          sort: "createdAt",
+          search: "demo",
+          offset: 100,
+        })
+      ).rows
+    ).toHaveLength(6)
+    expect((await page(other, { search: "demo" })).counts?.total).toBe(0)
+    expect(
+      (await page(other, { kind: "activity", search: "demo" })).counts?.total
+    ).toBe(0)
+    expect((await page(viewer, { kind: "activity" })).rows).toEqual([])
+    expect((await page(owner, { search: "%" })).rows).toHaveLength(0)
+  })
   test("an admin can manage editors and viewers but cannot change owners or admins", async () => {
     const { owner, viewer: admin, invite } = await setup()
     const peer = await insertUser()
@@ -333,15 +395,13 @@ describeMysql("folder invitations", () => {
     ).toBe(404)
     await act(admin, "revoke-viewer", target)
     expect((await library(editor)).media).toEqual([])
-    expect(await act(admin, "access-activity", {})).toEqual(
-      await act(owner, "access-activity", {})
-    )
+    expect(await activity(admin)).toEqual(await activity(owner))
     await act(owner, "update-access", {
       ...grant,
       email: admin.email,
       rights: mediaRights,
     })
-    expect(await act(admin, "access-activity", {})).toEqual([])
+    expect(await activity(admin)).toEqual([])
     expect(await rejectedStatus(act(admin, "invite-viewer", target))).toBe(404)
   })
 
