@@ -1,0 +1,158 @@
+.dialog-content.access-dialog {
+  max-width: 35rem;
+  padding: 1.35rem;
+  overflow-wrap: anywhere;
+}
+.access-dialog .dialog-header h2,
+.access-target,
+.access-grid legend,
+.access-actions,
+.access-person {
+  display: flex;
+  align-items: center;
+  gap: 0.55rem;
+}
+.access-dialog .dialog-header h2 svg,
+.access-target > svg,
+.access-grid legend svg {
+  color: var(--primary);
+  flex-shrink: 0;
+}
+.access-dialog .dialog-header h2 svg {
+  width: 1.2rem;
+}
+.access-target,
+.access-grid {
+  border: 1px solid var(--border);
+  font-size: 0.8rem;
+}
+.access-target {
+  padding: 0.65rem 0.85rem;
+  background: var(--muted);
+}
+.access-target select {
+  flex: 1;
+  min-width: 0;
+  background: var(--muted);
+}
+.access-grid {
+  border-top: none;
+}
+.access-grid fieldset {
+  padding: 0.75rem 0.85rem;
+  min-width: 0;
+}
+.access-grid fieldset + fieldset,
+.access-person {
+  border-top: 1px solid var(--border);
+}
+.access-grid legend {
+  float: left;
+  width: 100%;
+  font-weight: 550;
+  margin-bottom: 0.42rem;
+}
+.access-grid fieldset > div {
+  clear: both;
+  display: grid;
+  grid-template-columns: 1fr 1fr 1.2fr;
+  gap: 0.35rem;
+}
+.access-grid label {
+  display: flex;
+  align-items: center;
+  position: relative;
+  gap: 0.42rem;
+  cursor: pointer;
+  color: var(--muted-foreground);
+  font-size: 0.76rem;
+  min-height: 1.45rem;
+}
+.access-grid label:has(:checked),
+.access-grid label:hover {
+  color: var(--foreground);
+}
+.access-grid input {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  width: 100%;
+  height: 100%;
+  cursor: pointer;
+}
+.access-grid input:disabled {
+  cursor: default;
+}
+.access-grid label span {
+  width: 1rem;
+  height: 1rem;
+  display: grid;
+  place-items: center;
+  border: 1px solid var(--input);
+  color: transparent;
+  flex: none;
+}
+.access-grid input:checked + span {
+  background: var(--primary);
+  color: var(--primary-foreground);
+  border-color: var(--primary);
+}
+.access-grid input:disabled + span {
+  opacity: 0.55;
+}
+.access-grid input:focus-visible + span {
+  outline: 2px solid var(--primary);
+  outline-offset: 3px;
+}
+.access-note,
+.access-person p {
+  font-size: 0.78rem;
+  color: var(--muted-foreground);
+}
+.access-note {
+  margin-top: 0.8rem;
+}
+.access-actions {
+  justify-content: flex-end;
+}
+.access-person {
+  padding: 0.7rem 0;
+  justify-content: space-between;
+  font-size: 0.84rem;
+}
+@media (max-width: 550px) {
+  .dialog-content.access-dialog {
+    padding: 1rem;
+  }
+  .access-grid fieldset > div {
+    grid-template-columns: 1fr 1fr;
+  }
+  .access-grid label {
+    min-height: 1.9rem;
+  }
+}
+/* Keep the confirmation reachable while scrolling the permission list. */
+@media (max-height: 780px), (max-width: 550px) {
+  .access-dialog form > .dialog-footer {
+    position: sticky;
+    bottom: -1.35rem;
+    padding: 0.75rem 0;
+    margin: 0.75rem 0 -0.75rem;
+    border-top: 1px solid var(--border);
+    background: var(--surface);
+  }
+}
+@media (max-width: 550px) {
+  .access-dialog form > .dialog-footer {
+    bottom: -1rem;
+  }
+  .access-grid fieldset {
+    padding: 0.5rem 0.7rem;
+  }
+  .access-grid legend {
+    margin-bottom: 0.15rem;
+  }
+  .access-grid fieldset > div {
+    row-gap: 0;
+  }
+}

@@ -61,7 +61,6 @@ export interface Post {
   created_at: string
 }
 export interface DriveSource {
-  viewers?: string[]
   read_only?: boolean
   folder_id: string
   folder_name: string
