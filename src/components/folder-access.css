@@ -131,3 +131,28 @@
     min-height: 1.9rem;
   }
 }
+/* Keep the confirmation reachable while scrolling the permission list. */
+@media (max-height: 780px), (max-width: 550px) {
+  .access-dialog form > .dialog-footer {
+    position: sticky;
+    bottom: -1.35rem;
+    padding: 0.75rem 0;
+    margin: 0.75rem 0 -0.75rem;
+    border-top: 1px solid var(--border);
+    background: var(--surface);
+  }
+}
+@media (max-width: 550px) {
+  .access-dialog form > .dialog-footer {
+    bottom: -1rem;
+  }
+  .access-grid fieldset {
+    padding: 0.5rem 0.7rem;
+  }
+  .access-grid legend {
+    margin-bottom: 0.15rem;
+  }
+  .access-grid fieldset > div {
+    row-gap: 0;
+  }
+}
