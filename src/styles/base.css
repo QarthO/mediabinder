@@ -1,7 +1,13 @@
 /* Resets, element defaults, headings, and shared type roles. */
-* {
-  box-sizing: border-box;
-  border-color: var(--border);
+/* Keep the default below utility classes such as border-transparent and
+   border-input, including hover, invalid and focused controls. */
+@layer base {
+  * {
+    border-color: var(--border);
+  }
+}
+html {
+  background: var(--background);
 }
 body {
   margin: 0;
@@ -9,11 +15,6 @@ body {
   color: var(--foreground);
   font: 0.875rem/1.5 var(--font-sans);
   -webkit-font-smoothing: antialiased;
-}
-button,
-input,
-select {
-  font: inherit;
 }
 button,
 a,
@@ -48,13 +49,6 @@ select:focus-visible {
 :root:not([data-input="keyboard"])
   :focus-visible:not(input, textarea, select, [contenteditable]) {
   outline: none;
-}
-button {
-  color: inherit;
-}
-a {
-  color: inherit;
-  text-decoration: none;
 }
 svg {
   flex-shrink: 0;

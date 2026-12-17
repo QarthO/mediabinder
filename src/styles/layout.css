@@ -216,9 +216,20 @@ kbd {
   height: 36px;
   flex-shrink: 0;
 }
-.account button:is(:hover, [data-state="open"], [aria-current="page"]) {
+@media (hover: hover) {
+  .account button:where(:enabled):hover {
+    background: var(--muted);
+    color: var(--foreground);
+  }
+}
+.account button:is([data-state="open"], [aria-current="page"]) {
   background: var(--accent);
   color: var(--primary);
+}
+.profile-trigger[data-state="open"] .avatar,
+.account-menu [data-highlighted] .avatar {
+  background: var(--primary);
+  color: var(--primary-foreground);
 }
 .account-menu.dropdown-content {
   width: min(17rem, calc(100vw - 24px));

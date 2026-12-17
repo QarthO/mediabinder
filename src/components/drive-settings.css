@@ -49,7 +49,7 @@
 .settings-panel {
   min-width: 0;
   border: 1px solid var(--border);
-  background: color-mix(in srgb, var(--surface) 58%, transparent);
+  background: var(--surface);
 }
 .settings-panel > header,
 .settings-link-row {
@@ -158,7 +158,7 @@
   position: sticky;
   top: 0;
   z-index: 1;
-  background: var(--surface);
+  background: var(--muted);
   font-weight: 500;
   font-size: 0.75rem;
 }
@@ -169,8 +169,10 @@
 .settings-folder-table thead th:last-child {
   width: 11rem;
 }
-.settings-folder-table tbody tr:hover {
-  background: var(--surface);
+@media (hover: hover) {
+  .settings-folder-table tbody tr:hover {
+    background: var(--surface-raised);
+  }
 }
 .settings-folder-name,
 .settings-folder-actions {

@@ -77,18 +77,26 @@
     height: 40px;
   }
 }
-@media (max-width: 360px) {
+/* Six filters, the two-part visibility control and both view buttons share
+   one row. Let them fit the viewport before reducing touch target height. */
+@media (max-width: 418px) {
   .media-workspace .library-toolbar {
+    --filter-width: clamp(32px, calc((100vw - 126px) / 7), 40px);
     gap: 2px;
   }
   .library-toolbar .mobile-icon-select,
   .library-toolbar .mobile-search-toggle,
   .library-toolbar .duplicates-toggle,
   .library-toolbar .thumbnail-blur-toggle {
-    width: 36px;
-    min-width: 36px;
-    max-width: 36px;
-    flex-basis: 36px;
+    width: var(--filter-width, 36px);
+    min-width: var(--filter-width, 36px);
+    max-width: var(--filter-width, 36px);
+    flex-basis: var(--filter-width, 36px);
+  }
+}
+@media (max-width: 350px) {
+  .media-workspace .view-switch .selected {
+    display: none;
   }
 }
 @media (min-width: 961px) {
