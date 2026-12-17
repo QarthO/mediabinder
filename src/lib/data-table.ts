@@ -15,7 +15,6 @@ import type { Media, MediaSet } from "./types"
 export type MediaTableMeta = {
   previewIntent: ReturnType<typeof useMediaPreviewIntent>
   onOpen: (media: Media) => void
-  allTags: string[]
   tagColors: Record<string, string>
   sets: MediaSet[]
   selectionMode: boolean

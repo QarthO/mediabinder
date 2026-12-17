@@ -352,7 +352,6 @@ function WorkspaceContent({
     sorting,
     setSorting,
     openMedia,
-    allTags,
     data?.tag_colors ?? {},
     data?.sets ?? [],
     selectionMode
@@ -760,7 +759,11 @@ function WorkspaceContent({
               {duplicatesOnly && items.length > 0 && (
                 <DuplicatesSummary items={items} />
               )}
-              <MediaStage table={table} selectionMode={selectionMode}>
+              <MediaStage
+                table={table}
+                selectionMode={selectionMode}
+                allTags={allTags}
+              >
                 {!items.length ? (
                   <Empty
                     icon={setId ? FolderOpen : Images}
@@ -827,7 +830,6 @@ function WorkspaceContent({
                         selectionMode={selectionMode}
                         onOpen={openMedia}
                         onSelect={selectItem}
-                        allTags={allTags}
                         colors={data.tag_colors}
                       />
                     )}
@@ -838,7 +840,7 @@ function WorkspaceContent({
                     resetKey={`${page}:${setId}:${selectedTags.join(",")}:${setFilter}:${mediaType}:${catalogStatus}:${duplicatesOnly}:${search}`}
                   />
                 )}
-                <MediaSelectionActions table={table} allTags={allTags} />
+                <MediaSelectionActions table={table} />
               </MediaStage>
             </>
           )}

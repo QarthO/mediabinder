@@ -1,7 +1,7 @@
 import { parseNameList } from "@/lib/name-list"
 import { useMobile } from "@/hooks/use-mobile"
 import type { Media } from "@/lib/types"
-import { useRef, useState } from "react"
+import { createContext, use, useRef, useState } from "react"
 import { Plus, Tags } from "lucide-react"
 import { useMutation, useQueryClient } from "@tanstack/react-query"
 import { toast } from "sonner"
@@ -9,9 +9,12 @@ import { action } from "@/lib/api"
 import { Command, CommandInput, CommandItem, CommandList } from "./ui/command"
 import { MetadataPicker, MembershipCheckbox } from "./metadata-picker"
 
+// Read the scoped catalog only in open pickers. Creating a tag must not
+// invalidate every visible row or subscribe every trigger to the library.
+export const TagOptions = createContext<readonly string[]>([])
+
 export function TagPopover({
   ids,
-  allTags,
   existing = [],
   label,
   bulk = false,
@@ -22,7 +25,6 @@ export function TagPopover({
   media?: Media
   mediaItems?: Media[]
   ids: string[]
-  allTags: string[]
   existing?: string[]
   label: string
   bulk?: boolean
@@ -65,7 +67,7 @@ export function TagPopover({
     ? []
     : [
         ...new Set([
-          ...allTags,
+          ...use(TagOptions),
           ...knownTags,
           ...existing,
           ...items.flatMap((item) => item.tags),
@@ -102,7 +104,7 @@ export function TagPopover({
         if (value) {
           setSearch("")
           setPasted(false)
-          setKnownTags([...allTags])
+          setKnownTags([])
         }
       }}
       title="Tags"

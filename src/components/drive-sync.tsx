@@ -1,4 +1,4 @@
-import { type ComponentProps, useEffect, useRef } from "react"
+import { memo, type ComponentProps, useEffect, useRef } from "react"
 import {
   queryOptions,
   useIsMutating,
@@ -51,8 +51,8 @@ export function useDriveSyncBusy() {
   return useIsMutating({ mutationKey: startKey }) > 0 || running
 }
 
-export function DriveSyncButton({
-  label = "Sync Drive",
+export const DriveSyncButton = memo(function DriveSyncButton({
+  label = "Sync folders",
   disabled,
   ...props
 }: Omit<ComponentProps<typeof Button>, "onClick" | "children"> & {
@@ -82,7 +82,7 @@ export function DriveSyncButton({
   return (
     <Button
       {...props}
-      aria-label={busy ? "Syncing Drive" : label}
+      aria-label={busy ? "Syncing folders" : label}
       disabled={disabled || busy}
       onClick={() => start.mutate()}
     >
@@ -90,7 +90,7 @@ export function DriveSyncButton({
       <span>{busy ? "Syncing…" : label}</span>
     </Button>
   )
-}
+})
 
 const count = new Intl.NumberFormat()
 function items(value: number) {
