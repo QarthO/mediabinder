@@ -64,32 +64,11 @@ const accountOptions = {
   retry: false,
 }
 
-export const AccountMenu = memo(function AccountMenu({
-  user,
-  compact,
-  settings,
-  changePage,
-}: {
-  user: Library["user"]
-  compact: boolean
-  settings: boolean
-  changePage: (page: string) => void
-}) {
-  const [menu, setMenu] = useState(false)
-  const [manage, setManage] = useState(false)
-  const [confirm, setConfirm] = useState(false)
+function useBrowserAccounts(enabled: boolean) {
   const [busy, setBusy] = useState(false)
-  const trigger = useRef<HTMLButtonElement>(null)
-  const client = useQueryClient()
-  const prefetch = () => void client.prefetchQuery(accountOptions)
-  const accounts = useQuery({ ...accountOptions, enabled: menu || manage })
+  const accounts = useQuery({ ...accountOptions, enabled })
   const { accounts: rows = [], canAdd, development } = accounts.data ?? {}
   const multiple = rows.length > 1
-  function restoreFocus(event: Event) {
-    event.preventDefault()
-    trigger.current?.focus()
-  }
-
   async function update(
     account?: Account,
     action: "switch" | "remove" = "switch"
@@ -124,6 +103,130 @@ export const AccountMenu = memo(function AccountMenu({
     setBusy(false)
   }
 
+  return { accounts, rows, canAdd, development, multiple, busy, update }
+}
+
+function SignOutDialog({
+  open,
+  onOpenChange,
+  title,
+  restoreFocus,
+}: {
+  open: boolean
+  onOpenChange: (open: boolean) => void
+  title: string
+  restoreFocus?: (event: Event) => void
+}) {
+  return (
+    <ConfirmDialog
+      open={open}
+      onOpenChange={onOpenChange}
+      onCloseAutoFocus={restoreFocus}
+      title={title + "?"}
+      description="You’ll need to sign in again to see your library on this browser."
+      confirmLabel="Sign out"
+      pendingLabel="Signing out…"
+      variant="destructive"
+      keepOpenOnSuccess
+      onConfirm={async () => {
+        const { cleared } = await clearDevelopmentLogin()
+        const { authClient } = await import("@/lib/auth-client")
+        const result = await authClient.signOut()
+        if (result.error && !cleared)
+          throw new Error("Could not sign out. Try again.")
+        announceAccount(null)
+        window.location.replace("/")
+      }}
+    />
+  )
+}
+
+export function BrowserAccounts() {
+  const [confirm, setConfirm] = useState(false)
+  const { accounts, rows, canAdd, development, multiple, busy, update } =
+    useBrowserAccounts(true)
+  return (
+    <>
+      {accounts.isPending && <p role="status">Loading accounts…</p>}
+      {accounts.isError && (
+        <Button variant="outline" onClick={() => void accounts.refetch()}>
+          Retry loading accounts
+        </Button>
+      )}
+      {rows.map((account) => (
+        <div key={account.id} className="flex items-center gap-2 border-b py-2">
+          <button
+            type="button"
+            className="flex min-w-0 flex-1 items-center gap-2 py-1 enabled:hover:text-primary"
+            aria-current={account.active || undefined}
+            disabled={account.active || busy}
+            onClick={() => void update(account)}
+          >
+            <Identity account={account} />
+            {account.active && <Check className="text-primary" size={16} />}
+          </button>
+          <Button
+            variant="ghost"
+            size="sm"
+            disabled={busy}
+            aria-label={`Sign out of ${account.email}`}
+            onClick={() =>
+              multiple ? void update(account, "remove") : setConfirm(true)
+            }
+          >
+            Sign out
+          </Button>
+        </div>
+      ))}
+      {canAdd && (
+        <Button
+          className="mt-4"
+          variant="outline"
+          disabled={busy}
+          onClick={() => void update()}
+        >
+          <UserRoundPlus /> Add another account
+        </Button>
+      )}
+      {canAdd === false && !development && (
+        <p className="mt-4 text-sm text-muted-foreground">
+          Sign out of one account to add another.
+        </p>
+      )}
+
+      <SignOutDialog
+        open={confirm}
+        onOpenChange={setConfirm}
+        title="Sign out"
+      />
+    </>
+  )
+}
+
+export const AccountMenu = memo(function AccountMenu({
+  user,
+  compact,
+  settings,
+  changePage,
+}: {
+  user: Library["user"]
+  compact: boolean
+  settings: boolean
+  changePage: (page: string) => void
+}) {
+  const [menu, setMenu] = useState(false)
+  const [manage, setManage] = useState(false)
+  const [confirm, setConfirm] = useState(false)
+  const trigger = useRef<HTMLButtonElement>(null)
+  const client = useQueryClient()
+  const prefetch = () => void client.prefetchQuery(accountOptions)
+  function restoreFocus(event: Event) {
+    event.preventDefault()
+    trigger.current?.focus()
+  }
+
+  const { rows, canAdd, development, multiple, busy, update } =
+    useBrowserAccounts(menu || manage)
   const logoutLabel = multiple ? "Sign out of all accounts" : "Sign out"
   return (
     <div className="account">
@@ -215,76 +318,14 @@ export const AccountMenu = memo(function AccountMenu({
                 : "Switch accounts or sign out on this browser. Switching affects every open MediaBinder tab."}
             </DialogDescription>
           </DialogHeader>
-          {accounts.isPending && <p role="status">Loading accounts…</p>}
-          {accounts.isError && (
-            <Button variant="outline" onClick={() => void accounts.refetch()}>
-              Retry loading accounts
-            </Button>
-          )}
-          {rows.map((account) => (
-            <div
-              key={account.id}
-              className="flex items-center gap-2 border-b py-2"
-            >
-              <button
-                type="button"
-                className="flex min-w-0 flex-1 items-center gap-2 py-1 enabled:hover:text-primary"
-                aria-current={account.active || undefined}
-                disabled={account.active || busy}
-                onClick={() => void update(account)}
-              >
-                <Identity account={account} />
-                {account.active && <Check className="text-primary" size={16} />}
-              </button>
-              <Button
-                variant="ghost"
-                size="sm"
-                disabled={busy}
-                aria-label={`Sign out of ${account.email}`}
-                onClick={() =>
-                  multiple ? void update(account, "remove") : setConfirm(true)
-                }
-              >
-                Sign out
-              </Button>
-            </div>
-          ))}
-          {canAdd && (
-            <Button
-              className="mt-4"
-              variant="outline"
-              disabled={busy}
-              onClick={() => void update()}
-            >
-              <UserRoundPlus /> Add another account
-            </Button>
-          )}
-          {canAdd === false && !development && (
-            <p className="mt-4 text-sm text-muted-foreground">
-              Sign out of one account to add another.
-            </p>
-          )}
+          <BrowserAccounts />
         </DialogContent>
       </Dialog>
-      <ConfirmDialog
+      <SignOutDialog
         open={confirm}
         onOpenChange={setConfirm}
-        onCloseAutoFocus={manage ? undefined : restoreFocus}
-        title={logoutLabel + "?"}
-        description="You’ll need to sign in again to see your library on this browser."
-        confirmLabel="Sign out"
-        pendingLabel="Signing out…"
-        variant="destructive"
-        keepOpenOnSuccess
-        onConfirm={async () => {
-          const { cleared } = await clearDevelopmentLogin()
-          const { authClient } = await import("@/lib/auth-client")
-          const result = await authClient.signOut()
-          if (result.error && !cleared)
-            throw new Error("Could not sign out. Try again.")
-          announceAccount(null)
-          window.location.replace("/")
-        }}
+        title={logoutLabel}
+        restoreFocus={restoreFocus}
       />
     </div>
   )

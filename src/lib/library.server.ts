@@ -265,7 +265,6 @@ export const load = Effect.fn("Library.load")(function* (
         ...shared.map((source) => ({ ...source, read_only: true })),
       ],
       share_address: DriveAccess.shareAddress(),
-      invitations_enabled: true,
       webhook: {
         configured: Boolean(driveWebhookUrl()),
         active: watches[0]?.count ?? 0,
