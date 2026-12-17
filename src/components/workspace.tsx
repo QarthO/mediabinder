@@ -287,6 +287,7 @@ function WorkspaceContent({
     onError: (e) => toast.error(e.message),
   })
   const data = query.data
+  const ownsFolders = data.workspace.sources.some((source) => !source.read_only)
   useEffect(() => {
     const url = new URL(window.location.href)
     if (url.searchParams.has("addAccountFailed")) {
@@ -635,7 +636,7 @@ function WorkspaceContent({
           <DriveSyncButton
             className="header-sync"
             variant="outline"
-            disabled={!data.workspace.sources.length}
+            disabled={!ownsFolders}
           />
           <DriveSyncMonitor />
         </header>
@@ -781,7 +782,7 @@ function WorkspaceContent({
                           ? "This set is a blank canvas"
                           : data.workspace.sources.length
                             ? "Your library starts here"
-                            : "Connect your Google Drive"
+                            : "Add your first folder"
                     }
                     description={
                       search ||
@@ -795,9 +796,11 @@ function WorkspaceContent({
                           : "Try a different name, tag, or set."
                         : setId
                           ? "Open media from your library and add it to this set."
-                          : data.workspace.sources.length
+                          : ownsFolders
                             ? "Sync your folder to bring your images and videos into MediaBinder."
-                            : "Choose a folder in settings, then sync to bring your images and videos together."
+                            : data.workspace.sources.length
+                              ? "Shared media appears here once the owner syncs the folder."
+                              : "Share a folder with the sync address in Settings, then verify it here."
                     }
                     action={
                       !search &&
@@ -807,12 +810,12 @@ function WorkspaceContent({
                       mediaType === "all" &&
                       catalogStatus === "all" &&
                       !duplicatesOnly ? (
-                        data.workspace.sources.length ? (
+                        ownsFolders ? (
                           <DriveSyncButton />
                         ) : (
                           <Button onClick={() => changePage("settings")}>
                             <FolderOpen />
-                            Choose a folder
+                            Folder settings
                           </Button>
                         )
                       ) : undefined

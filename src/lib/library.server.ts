@@ -18,6 +18,7 @@ import {
   transaction,
   withUserLock,
 } from "./catalog.server"
+import { invite, revoke, viewerRoots } from "./folder-invites.server"
 import * as DriveAccess from "./drive-access.server"
 import { list as listCopies } from "./copies.server"
 import { startSync } from "./drive.server"
@@ -40,7 +41,7 @@ import {
 } from "./validation"
 
 /**
- * The signed-in user's whole library. The nine reads run side by side, as many
+ * The signed-in user's whole library. The reads run side by side, as many
  * at a time as the Database service's query pool has connections, so one load
  * never queues behind itself.
  */
@@ -67,6 +68,9 @@ export const load = Effect.fn("Library.load")(function* (
     watches,
     syncState,
     sourceMembership,
+    grants,
+    shared,
+    sharedCopies,
   ] = yield* Effect.all(
     [
       query<Media & { physical_id: string }>(
@@ -123,9 +127,35 @@ export const load = Effect.fn("Library.load")(function* (
         "SELECT media_id,folder_id FROM media_source WHERE user_id=?",
         [user.id]
       ),
+      query<{ folder_id: string; email: string }>(
+        "library.invites",
+        "SELECT folder_id,email FROM folder_invites WHERE owner_id=? ORDER BY email",
+        [user.id]
+      ),
+      query<DriveSource>(
+        "library.sharedFolders",
+        `SELECT folder_id,folder_name,last_synced_at FROM (${viewerRoots}) roots ORDER BY folder_name`,
+        [user.id]
+      ),
+      // Viewer rows deliberately omit owner, parent, Drive file, set and post identifiers.
+      query<Media & { folder_id: string; physical_id: string }>(
+        "library.sharedMedia",
+        `SELECT r.folder_id,m.id AS physical_id,c.id,c.display_name,c.tags,c.created_at,c.cataloged_at,
+         m.raw_name,m.mime_type,m.uploaded_at,m.size,m.width,m.height,m.duration_ms,m.video_codec
+         FROM (${viewerRoots}) r JOIN media_source s USING(user_id,folder_id)
+         JOIN media m ON m.id=s.media_id AND m.user_id=s.user_id AND m.available=TRUE
+         JOIN catalog c ON c.id=m.catalog_id ORDER BY m.uploaded_at DESC,m.id`,
+        [user.id]
+      ),
     ],
     { concurrency: QUERY_POOL_SIZE }
   )
+  const viewersByFolder = new Map<string, string[]>()
+  for (const grant of grants) {
+    const emails = viewersByFolder.get(grant.folder_id)
+    if (emails) emails.push(grant.email)
+    else viewersByFolder.set(grant.folder_id, [grant.email])
+  }
   const foldersByCopy = new Map<string, string[]>()
   for (const source of sourceMembership)
     foldersByCopy.set(source.media_id, [
@@ -158,6 +188,31 @@ export const load = Effect.fn("Library.load")(function* (
         source_ids: sourceIds,
         set_ids: setsByCatalog.get(copy.id) ?? [],
       })
+  }
+  const seenShared = new Set<string>()
+  for (const { folder_id, physical_id, ...copy } of sharedCopies) {
+    const existing = grouped.get(copy.id)
+    if (existing) {
+      if (!existing.source_ids.includes(folder_id))
+        existing.source_ids.push(folder_id)
+      if (!seenShared.has(physical_id)) existing.copy_count++
+    } else {
+      grouped.set(copy.id, {
+        ...copy,
+        read_only: true,
+        drive_id: "",
+        sha256: null,
+        size: Number(copy.size),
+        available: true,
+        cataloged: Boolean(copy.cataloged_at),
+        copy_count: 1,
+        source_ids: [folder_id],
+        parent_ids: [],
+        set_ids: [],
+        post_count: 0,
+      })
+    }
+    seenShared.add(physical_id)
   }
   const media = [...grouped.values()].sort(
     (a, b) =>
@@ -200,8 +255,17 @@ export const load = Effect.fn("Library.load")(function* (
     })),
     posts,
     workspace: {
-      sources,
+      sources: [
+        ...sources.map((source) => ({
+          ...source,
+          viewers: viewersByFolder.get(source.folder_id) ?? [],
+        })),
+        ...shared.map((source) => ({ ...source, read_only: true })),
+      ],
       share_address: DriveAccess.shareAddress(),
+      invitations_enabled: Boolean(
+        process.env.RESEND_API_KEY?.trim() && process.env.RESEND_FROM?.trim()
+      ),
       webhook: {
         configured: Boolean(driveWebhookUrl()),
         active: watches[0]?.count ?? 0,
@@ -241,7 +305,18 @@ const editSources = Effect.fn("Library.editSources")(function* <
   )
 })
 
+const viewer = folder.extend({
+  email: z.string().trim().toLowerCase().max(254).pipe(z.email()),
+})
 const sourceActions = {
+  "invite-viewer": mutation("invite-viewer", {
+    input: viewer.extend({ requestId: z.uuid() }),
+    run: (value, { userId }) => invite(userId, value),
+  }),
+  "revoke-viewer": mutation("revoke-viewer", {
+    input: viewer,
+    run: (value, { userId }) => revoke(userId, value),
+  }),
   sync: mutation("sync", {
     run: (_, { userId }) => startSync(userId),
   }),

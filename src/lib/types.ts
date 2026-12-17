@@ -59,6 +59,8 @@ export interface Post {
   created_at: string
 }
 export interface DriveSource {
+  viewers?: string[]
+  read_only?: boolean
   folder_id: string
   folder_name: string
   last_synced_at: string | null
@@ -72,6 +74,7 @@ export interface Library {
   workspace: {
     sources: DriveSource[]
     share_address: string
+    invitations_enabled: boolean
     webhook: { configured: boolean; active: number; error: string | null }
     last_synced_at: string | null
   }
