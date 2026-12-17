@@ -88,6 +88,7 @@ const ENTRIES = [
     comment: "Sending key and verified sender for folder invitations.",
   },
   { key: "RESEND_FROM" },
+  { key: "RESEND_REPLY_TO" },
   {
     key: "MEDIABINDER_DEV_FOLDER_ID",
     placeholder: "drive-folder-id",

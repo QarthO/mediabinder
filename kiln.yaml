@@ -12,8 +12,8 @@ environment:
   DB_USER: "{{ main.username }}"
   DB_PASS: "{{ main.password }}"
   MEDIABINDER_URL: https://rien.cloud
-  # Set RESEND_API_KEY and RESEND_FROM in the App environment for email.
-  # A literal or empty value here would override the secret saved by the CLI.
+  # Set RESEND_API_KEY, RESEND_FROM and optional RESEND_REPLY_TO in the App
+  # environment. Values here would override those saved by the Kiln CLI.
 routes:
   - { hostname: rien.cloud, targetPort: 3100, primary: true }
 databases:
