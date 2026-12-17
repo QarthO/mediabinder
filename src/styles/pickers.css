@@ -142,15 +142,6 @@
   cursor: pointer;
 }
 
-@media (min-width: 761px) and (max-width: 1000px) {
-  .sidebar-filter-open .media-workspace .data-table-frame {
-    overflow-x: auto;
-  }
-  .sidebar-filter-open .data-table {
-    min-width: 800px;
-  }
-}
-
 .media-card .media-info > span {
   white-space: nowrap;
   overflow: hidden;

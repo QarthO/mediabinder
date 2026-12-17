@@ -1,3 +1,4 @@
+import { downloadStarted, refreshActivity } from "@/lib/media-counts"
 import { CensorControl } from "./censor-control"
 import { censorBlurScale } from "@/lib/workspace-preferences"
 import { allowed } from "@/lib/folder-access"
@@ -9,6 +10,7 @@ import {
   useContext,
   useEffect,
   useImperativeHandle,
+  useMemo,
   useRef,
   useState,
   type CSSProperties,
@@ -21,7 +23,6 @@ import {
 } from "@/lib/media-engagement"
 import {
   useMutation,
-  useQuery,
   useQueryClient,
   type QueryClient,
 } from "@tanstack/react-query"
@@ -59,7 +60,7 @@ import { PostDialog } from "./post-dialog"
 import { CopiesSection } from "./copies"
 import { Thumbnail, MediaCensorContext } from "./thumbnail"
 import { action } from "@/lib/api"
-import { bytes, dateValue, isoDate } from "@/lib/utils"
+import { compactCount, bytes, dateValue, isoDate } from "@/lib/utils"
 import type { Library, Media, MediaSet, Post } from "@/lib/types"
 import { canPreview, useMediaPreview } from "@/lib/media-preview"
 import { canRelabelAsMp4 } from "@/lib/media-formats"
@@ -67,7 +68,6 @@ import { canDecodeVideoCodec, formatLabel } from "@/lib/video-codec"
 import { MediaReel } from "./media-reel"
 import { Tooltip, TooltipContent, TooltipTrigger } from "./ui/tooltip"
 
-const statsKey = (id: string) => ["media-stats", id]
 function record(
   client: QueryClient,
   id: string,
@@ -76,11 +76,7 @@ function record(
 ) {
   void action("media-activity", { id, operation, original }).then(
     ({ ok }) => {
-      if (!ok) return
-      void client.invalidateQueries({ queryKey: statsKey(id) })
-      void client.invalidateQueries({
-        queryKey: ["library", "folder-access", "activity"],
-      })
+      if (ok) refreshActivity(client, id)
     },
     // Measurement failure should never interrupt playback.
     () => undefined
@@ -237,7 +233,8 @@ export function Detail({
   selected,
   data,
   onClose,
-  items,
+  items: ranked,
+  keepReelOrder,
   onSelect,
 }: {
   parentName: string
@@ -248,6 +245,7 @@ export function Detail({
   data: Library
   onClose: () => void
   items: Media[]
+  keepReelOrder: boolean
   onSelect: (media: Media) => void
 }) {
   const client = useQueryClient()
@@ -255,6 +253,18 @@ export function Detail({
   const editor = useRef<{ dirty: boolean }>(null)
   const [showDetails, setShowDetails] = useState(true)
   const censored = useContext(MediaCensorContext)
+  // Watching a file can move it up the rankings. Keep navigation stable for
+  // this dialog session, but always resolve current records and permissions.
+  const [reelIds] = useState(() =>
+    keepReelOrder ? ranked.map((item) => item.id) : null
+  )
+  const items = useMemo(() => {
+    if (!reelIds) return ranked
+    const current = new Map(ranked.map((item) => [item.id, item]))
+    return reelIds
+      .map((id) => current.get(id))
+      .filter((item) => item !== undefined)
+  }, [ranked, reelIds])
   const index =
     selected.kind === "media"
       ? items.findIndex((m) => m.id === selected.id)
@@ -409,17 +419,7 @@ export function Detail({
                       href={`/api/media/${encodeURIComponent(media.id)}?download`}
                       download={media.raw_name}
                       aria-label="Download original"
-                      onClick={() => {
-                        // Native downloads have no completion callback. Refresh
-                        // from the server after it has had time to open Drive.
-                        setTimeout(
-                          () =>
-                            void client.invalidateQueries({
-                              queryKey: statsKey(media.id),
-                            }),
-                          1500
-                        )
-                      }}
+                      onClick={() => downloadStarted(client, media.id)}
                     >
                       <Download size={18} />
                     </a>
@@ -603,16 +603,9 @@ function Preview({
 }
 
 function MediaStats({ media }: { media: Media }) {
-  const { data, isError } = useQuery({
-    queryKey: statsKey(media.id),
-    staleTime: 0,
-    queryFn: () =>
-      action<{ views: number; plays: number; downloads: number }>(
-        "media-stats",
-        { id: media.id }
-      ),
-    retry: false,
-  })
+  const data = media.activity
+  if (!data) return null
+  const views = data.views + data.plays
   const video = media.mime_type.startsWith("video/")
   return (
     <dl className="file-activity">
@@ -621,20 +614,16 @@ function MediaStats({ media }: { media: Media }) {
           {video ? <Play size={14} /> : <Eye size={14} />}
           {video ? "Plays" : "Views"}
         </dt>
-        <dd>
-          {data
-            ? (video ? data.plays : data.views).toLocaleString()
-            : isError
-              ? "—"
-              : "…"}
-        </dd>
+        <dd title={views.toLocaleString()}>{compactCount(views)}</dd>
       </div>
       <div>
         <dt>
           <Download size={14} />
           Downloads
         </dt>
-        <dd>{data ? data.downloads.toLocaleString() : isError ? "—" : "…"}</dd>
+        <dd title={data.downloads.toLocaleString()}>
+          {compactCount(data.downloads)}
+        </dd>
       </div>
     </dl>
   )

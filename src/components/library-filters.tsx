@@ -145,12 +145,14 @@ export const LibraryFilters = memo(function LibraryFilters({
           setSorting([
             {
               id:
-                value === "name"
-                  ? "display_name"
-                  : value === "largest"
-                    ? "size"
-                    : "uploaded_at",
-              desc: value === "newest" || value === "largest",
+                value === "views" || value === "downloads"
+                  ? value
+                  : value === "name"
+                    ? "display_name"
+                    : value === "largest"
+                      ? "size"
+                      : "uploaded_at",
+              desc: value !== "oldest" && value !== "name",
             },
           ])
         }
@@ -159,6 +161,8 @@ export const LibraryFilters = memo(function LibraryFilters({
           { value: "oldest", label: "Oldest first" },
           { value: "name", label: "Name A–Z" },
           { value: "largest", label: "Largest first" },
+          { value: "views", label: "Most viewed" },
+          { value: "downloads", label: "Most downloaded" },
           ...(sort === "custom"
             ? [{ value: "custom", label: "Custom sort" }]
             : []),

@@ -19,6 +19,8 @@ describe("workspace preferences cookie", () => {
       censored: true,
       censorStep: 5,
       sorting: [
+        { id: "downloads", desc: true },
+        { id: "views", desc: true },
         { id: "size", desc: true },
         { id: "display_name", desc: false },
       ],

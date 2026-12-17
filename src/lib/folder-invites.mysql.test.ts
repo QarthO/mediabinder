@@ -116,6 +116,17 @@ describeMysql("folder invitations", () => {
     })
     expect(await stats(peer)).toEqual({ views: 0, plays: 0, downloads: 0 })
     expect(await stats(viewer)).toEqual({ views: 0, plays: 0, downloads: 0 })
+    const items = (await library(owner)).media
+    expect(items.find((item) => item.id === media)?.activity).toEqual({
+      views: 2,
+      plays: 0,
+      downloads: 2,
+    })
+    expect(items.find((item) => item.id === video)?.activity?.plays).toBe(2)
+    expect(
+      (await library(viewer)).media.every((item) => item.activity === undefined)
+    ).toBe(true)
+    expect((await library(peer)).media[0].activity?.views).toBe(0)
     const clips = await page(owner, { kind: "activity", search: "Sample clip" })
     expect(clips.rows).toHaveLength(2)
     expect(clips.rows[0]).toMatchObject({

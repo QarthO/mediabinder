@@ -1,3 +1,4 @@
+import type { MediaActivity } from "./types"
 import { Effect } from "effect"
 import type { RowDataPacket } from "mysql2/promise"
 import { Database } from "@/effect/database"
@@ -48,23 +49,31 @@ export const recordMediaActivity = Effect.fn("Media.recordActivity")(function* (
   return { ok: result.affectedRows === 1 }
 })
 
+// One grouped read for the library, or a single item after a local interaction.
 export const mediaStats = Effect.fn("Media.stats")(function* (
   userId: string,
-  catalogId: string
+  catalogId?: string
 ) {
   const db = yield* Database
-  const [row] = yield* db.queryRows<
-    RowDataPacket & { views: number; plays: number; downloads: number }
+  const rows = yield* db.queryRows<
+    RowDataPacket & MediaActivity & { id: string }
   >(
     "media.stats",
-    `SELECT COUNT(IF(e.operation='viewed',1,NULL)) AS views,
+    `SELECT m.catalog_id AS id, COUNT(IF(e.operation='viewed',1,NULL)) AS views,
       COUNT(IF(e.operation='played',1,NULL)) AS plays,
       COUNT(IF(e.operation='downloaded',1,NULL)) AS downloads
-     FROM media m JOIN folder_access_event e ON e.owner_id=m.user_id AND e.media_id=m.id
+     FROM folder_access_event e JOIN media m ON e.owner_id=m.user_id AND e.media_id=m.id
      JOIN drive_folder f ON f.user_id=e.owner_id AND f.folder_id=e.folder_id
      JOIN user owner ON owner.id=f.user_id AND owner.emailVerified=TRUE
-     WHERE m.catalog_id=? AND m.user_id=? AND f.verified AND NOT f.is_editor`,
-    [catalogId, userId]
+     WHERE e.owner_id=? AND f.verified AND NOT f.is_editor ${catalogId ? "AND m.catalog_id=?" : ""}
+     GROUP BY m.catalog_id`,
+    catalogId ? [userId, catalogId] : [userId]
   )
-  return row
+  return new Map(
+    rows.map(({ id, views, plays, downloads }) => [
+      id,
+      { views, plays, downloads },
+    ])
+  )
 })
+export const noActivity: MediaActivity = { views: 0, plays: 0, downloads: 0 }

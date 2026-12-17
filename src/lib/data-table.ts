@@ -1,4 +1,5 @@
 import {
+  columnVisibilityFeature,
   createSortedRowModel,
   createTableHook,
   rowSelectionFeature,
@@ -15,7 +16,6 @@ import type { Media, MediaSet } from "./types"
 export type MediaTableMeta = {
   previewIntent: ReturnType<typeof useMediaPreviewIntent>
   onOpen: (media: Media) => void
-  tagColors: Record<string, string>
   sets: MediaSet[]
   selectionMode: boolean
   // Selects like a file explorer. `orderedIds` is read only for a range.
@@ -30,6 +30,7 @@ export type MediaTableMeta = {
 // them: alphanumeric for the name and the date string, basic for the size.
 // They are named per column in data-table.tsx.
 export const mediaTableFeatures = tableFeatures({
+  columnVisibilityFeature,
   rowSelectionFeature,
   rowSortingFeature,
   sortedRowModel: createSortedRowModel(),

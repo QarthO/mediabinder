@@ -1,5 +1,5 @@
 import { parseNameList } from "@/lib/name-list"
-import { ChipOverflow } from "./chip-overflow"
+import { compactCount, countLabel } from "@/lib/utils"
 import { memo, useRef, useState } from "react"
 import { useMobile } from "@/hooks/use-mobile"
 import { MetadataPicker, MembershipCheckbox } from "./metadata-picker"
@@ -16,15 +16,13 @@ export const MediaSets = memo(
     mediaItems,
     bulk = false,
     sets,
-    compact = false,
-    iconOnly = false,
+    showCount = false,
   }: {
     media?: Media
     mediaItems?: Media[]
     bulk?: boolean
     sets: MediaSet[]
-    compact?: boolean
-    iconOnly?: boolean
+    showCount?: boolean
   }) {
     const items = mediaItems ?? (media ? [media] : [])
     const state = (setId: string): boolean | "mixed" => {
@@ -88,7 +86,7 @@ export const MediaSets = memo(
       !listMode &&
       term &&
       !sets.some((s) => s.display_name.toLowerCase() === term.toLowerCase())
-    const chips = (bulk || iconOnly ? [] : sets)
+    const chips = (bulk || showCount ? [] : sets)
       .filter((s) => media?.set_ids.includes(s.id))
       .map((set) => (
         <span className="tag" key={set.id}>
@@ -114,25 +112,35 @@ export const MediaSets = memo(
           }
         }}
         title="Sets"
+        tooltip={
+          showCount ? countLabel(media?.set_ids.length ?? 0, "set") : undefined
+        }
         media={items}
         bulk={bulk}
         trigger={
           <button
             type="button"
             className={
-              bulk ? "bulk-tag-trigger" : iconOnly ? "icon-button" : "tag-add"
+              bulk
+                ? "bulk-tag-trigger"
+                : showCount
+                  ? "metadata-count"
+                  : "tag-add"
             }
             aria-label={
               bulk
                 ? "Add sets to selected media"
-                : `${iconOnly ? "Manage" : "Add"} sets ${iconOnly ? "for" : "to"} ${media?.display_name}`
+                : showCount
+                  ? `Manage sets for ${media?.display_name} (${media?.set_ids.length ?? 0})`
+                  : `Add sets to ${media?.display_name}`
             }
             disabled={!items.length}
             data-populated={
-              (iconOnly && (media?.set_ids.length ?? 0) > 0) || undefined
+              (showCount && (media?.set_ids.length ?? 0) > 0) || undefined
             }
           >
-            {iconOnly ? <FolderOpen size={18} /> : <Plus size={15} />}
+            {showCount ? <FolderOpen size={18} /> : <Plus size={15} />}
+            {showCount && compactCount(media?.set_ids.length ?? 0)}
             {bulk && "Add sets"}
           </button>
         }
@@ -212,17 +220,13 @@ export const MediaSets = memo(
         )}
       </MetadataPicker>
     )
-    if (iconOnly || bulk) return selector
+    if (showCount || bulk) return selector
     return (
       <div className="table-tags">
         {selector}
         <div className="tag-chips">
           {media?.set_ids.length ? (
-            compact ? (
-              <ChipOverflow label="sets">{chips}</ChipOverflow>
-            ) : (
-              chips
-            )
+            chips
           ) : (
             <span className="no-tags">None</span>
           )}
@@ -232,8 +236,7 @@ export const MediaSets = memo(
   },
   (previous, next) =>
     previous.bulk === next.bulk &&
-    previous.compact === next.compact &&
-    previous.iconOnly === next.iconOnly &&
+    previous.showCount === next.showCount &&
     previous.sets === next.sets &&
     previous.mediaItems === next.mediaItems &&
     previous.media?.id === next.media?.id &&

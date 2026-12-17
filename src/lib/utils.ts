@@ -27,3 +27,15 @@ export function bytes(value: number) {
   const i = Math.min(Math.floor(Math.log(value) / Math.log(1024)), 3)
   return `${(value / 1024 ** i).toFixed(i ? 1 : 0)} ${["B", "KB", "MB", "GB"][i]}`
 }
+
+const compactNumber = new Intl.NumberFormat("en-US", {
+  notation: "compact",
+  maximumFractionDigits: 1,
+})
+export function compactCount(count: number) {
+  return compactNumber.format(count).replace("K", "k")
+}
+
+export function countLabel(count: number, noun: string) {
+  return `${count.toLocaleString("en-US")} ${noun}${count === 1 ? "" : "s"}`
+}

@@ -220,6 +220,26 @@
     font-size: 12px;
     white-space: nowrap;
   }
+  .mobile-media-copy > span {
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .data-table.mobile-media-table td.mobile-media-counts {
+    display: flex;
+    flex: none;
+    align-items: center;
+    min-width: 46px;
+    font-size: 0.75rem;
+    padding: 0 7px 0 0;
+  }
+  .mobile-metadata {
+    display: grid;
+  }
+  .mobile-metadata .metadata-count {
+    min-height: 37px;
+    margin: 0;
+    font-size: 0.75rem;
+  }
   .data-table.mobile-media-table td.mobile-media-actions {
     display: flex;
     align-items: center;

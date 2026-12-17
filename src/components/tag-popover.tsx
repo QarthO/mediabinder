@@ -1,3 +1,4 @@
+import { compactCount, countLabel } from "@/lib/utils"
 import { allowed, canTag } from "@/lib/folder-access"
 import { createContext, use, useId, useMemo, useRef, useState } from "react"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
@@ -24,6 +25,7 @@ export function TagPopover({
   media,
   mediaItems,
   iconOnly = false,
+  showCount = false,
 }: {
   media?: Media
   mediaItems?: Media[]
@@ -32,6 +34,7 @@ export function TagPopover({
   label: string
   bulk?: boolean
   iconOnly?: boolean
+  showCount?: boolean
 }) {
   const items = mediaItems ?? (media ? [media] : [])
   const [open, setOpen] = useState(false)
@@ -46,22 +49,33 @@ export function TagPopover({
       media={items}
       bulk={bulk}
       readOnly={readOnly}
-      tooltip={iconOnly ? existing.join(", ") || "Tags" : undefined}
+      tooltip={
+        showCount
+          ? countLabel(existing.length, "tag")
+          : iconOnly
+            ? existing.join(", ") || "Tags"
+            : undefined
+      }
       trigger={
         <button
           type="button"
           className={
-            iconOnly
-              ? "icon-button tag-button"
-              : bulk
-                ? "bulk-tag-trigger"
-                : "tag-add"
+            showCount
+              ? "metadata-count"
+              : iconOnly
+                ? "icon-button tag-button"
+                : bulk
+                  ? "bulk-tag-trigger"
+                  : "tag-add"
           }
-          aria-label={label}
+          aria-label={showCount ? `${label} (${existing.length})` : label}
           disabled={!ids.length}
-          data-populated={populated || undefined}
+          data-populated={
+            populated || (showCount && existing.length > 0) || undefined
+          }
         >
-          {iconOnly ? <Tag size={17} /> : <Plus size={15} />}
+          {iconOnly || showCount ? <Tag size={17} /> : <Plus size={15} />}
+          {showCount && compactCount(existing.length)}
           {populated && <span aria-hidden />}
           {bulk && "Add tags"}
         </button>

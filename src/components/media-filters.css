@@ -112,7 +112,12 @@
     flex: none;
   }
 }
-@media (min-width: 761px) and (max-width: 1140px) {
+@media (min-width: 1201px) {
+  .media-workspace .library-toolbar .toolbar-spacer + .select-trigger {
+    flex: 0 0 160px;
+  }
+}
+@media (min-width: 761px) and (max-width: 1200px) {
   .media-workspace .library-toolbar {
     gap: 5px;
   }
@@ -136,5 +141,13 @@
   .media-workspace .library-toolbar .mobile-icon-select[data-active] {
     color: var(--primary);
     border-color: var(--primary);
+  }
+}
+@media (min-width: 761px) and (max-width: 810px) {
+  .media-workspace .library-toolbar {
+    gap: 3px;
+  }
+  .media-workspace .library-toolbar .filter-search {
+    min-width: 72px;
   }
 }

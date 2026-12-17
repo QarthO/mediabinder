@@ -1,55 +1,8 @@
-/* Keep all seven columns within the available table width. */
-.data-table tr {
-  grid-template-columns:
-    36px minmax(0, 1.2fr) minmax(0, 1fr) minmax(0, 1fr)
-    112px 70px 68px;
-}
 .select-trigger > span {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-@media (min-width: 601px) and (max-width: 1000px) {
-  .data-table tr {
-    grid-template-columns:
-      28px minmax(0, 1.1fr) minmax(0, 1fr) minmax(0, 1fr)
-      82px 55px 54px;
-  }
-}
-@media (max-width: 600px) {
-  .data-table tr {
-    grid-template-columns: 26px minmax(0, 1fr) 78px 32px;
-  }
-  .data-table tr > :nth-child(1) {
-    grid-column: 1;
-    grid-row: 1 / span 3;
-  }
-  .data-table tr > :nth-child(2) {
-    grid-column: 2;
-    grid-row: 1;
-  }
-  .data-table tr > :nth-child(3) {
-    grid-column: 2;
-    grid-row: 2;
-  }
-  .data-table tr > :nth-child(4) {
-    grid-column: 2;
-    grid-row: 3;
-  }
-  .data-table tr > :nth-child(5) {
-    grid-column: 3;
-    grid-row: 1;
-  }
-  .data-table tr > :nth-child(6) {
-    grid-column: 3;
-    grid-row: 2;
-  }
-  .data-table tr > :nth-child(7) {
-    grid-column: 4;
-    grid-row: 1 / span 3;
-  }
-}
-
 .post-link-overlay {
   z-index: 60;
 }
@@ -79,11 +32,63 @@
   }
 }
 
-/* Two chip lines are reserved even when a row has no tags or sets. */
+/* Use the workspace width so collapsing the sidebar also frees up the name. */
+.media-workspace .data-table-frame {
+  container-type: inline-size;
+}
 .data-table tr {
-  grid-template-columns:
-    36px minmax(0, 1.15fr) minmax(0, 1.5fr) minmax(0, 0.7fr)
-    112px 70px 68px;
+  grid-template-columns: 36px minmax(0, 1fr) repeat(
+      2,
+      clamp(88px, 10cqw, 132px)
+    ) clamp(104px, 12cqw, 150px) 122px 92px 82px;
+}
+.metadata-count,
+.activity-counts > span {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+.metadata-count {
+  min-height: 34px;
+  min-width: 44px;
+  padding: 0 6px;
+  margin-left: -6px;
+  color: var(--muted-foreground);
+}
+.metadata-count[data-populated],
+.activity-counts {
+  color: var(--foreground);
+}
+.metadata-count[data-populated] svg {
+  color: var(--primary);
+}
+.metadata-count:is(:hover, :focus-visible, [aria-expanded="true"]) {
+  background: var(--accent);
+  color: var(--primary);
+}
+.activity-counts {
+  display: inline-grid;
+  gap: 6px;
+  vertical-align: middle;
+}
+.activity-counts svg {
+  color: var(--muted-foreground);
+}
+@container (width < 880px) {
+  .data-table:not(.mobile-media-table) tr {
+    grid-template-columns: 30px minmax(0, 1fr) 66px 66px 86px 94px 70px 66px;
+  }
+  .data-table:not(.mobile-media-table) :is(td, th) {
+    padding-inline: 5px;
+  }
+  .data-table th button {
+    gap: 4px;
+  }
+  .data-table .table-name {
+    gap: 8px;
+  }
 }
 .data-table tbody tr[data-index] {
   height: 96px;
@@ -109,81 +114,35 @@
 .table-tags .no-tags {
   line-height: 28px;
 }
-.data-table .table-tags {
-  width: 100%;
-  min-width: 0;
-  height: 62px;
-}
-.data-table .table-tags > .tag-chips {
-  flex: 1;
-  align-items: flex-start;
-}
-.chip-overflow {
-  position: relative;
-  width: 100%;
-  min-width: 0;
-  height: 62px;
-}
-.chip-visible {
-  height: 62px;
-  overflow: hidden;
-  align-content: flex-start;
-}
-.chip-measure {
-  position: absolute;
-  inset: 0 0 auto;
-  visibility: hidden;
-  pointer-events: none;
-  height: 62px;
-  overflow: hidden;
-}
-.table-tags .chip-more {
-  justify-content: center;
-  display: inline-flex;
-  align-items: center;
-  height: 28px;
-  padding: 3px 2px;
-  border: 0;
-  background: transparent;
-  color: var(--muted-foreground);
-  font: inherit;
-  font-size: 0.8125rem;
-  line-height: 20px;
-  box-sizing: border-box;
-  flex-shrink: 0;
-  font-variant-numeric: tabular-nums;
-}
-.chip-more:hover {
-  color: var(--primary);
-  text-decoration: underline;
-}
-.chip-overflow-popover {
-  max-height: 300px;
-  overflow: auto;
-}
-@media (min-width: 601px) and (max-width: 1000px) {
-  .data-table tr {
-    grid-template-columns:
-      28px minmax(0, 1fr) minmax(0, 1.4fr) minmax(0, 0.7fr)
-      82px 55px 54px;
+
+@container (width < 880px) {
+  .data-table .table-thumbnail {
+    width: 54px;
+    height: 54px;
   }
 }
-@media (max-width: 600px) {
-  .data-table tr {
-    grid-template-columns: 26px minmax(0, 1fr) 78px 32px;
+@container (width < 680px) {
+  .data-table:not(.mobile-media-table) tr {
+    grid-template-columns: 26px minmax(0, 1fr) 58px 58px 72px 86px 65px 60px;
   }
-  .data-table tbody tr[data-index] {
-    height: 240px;
-    min-height: 240px;
-    max-height: 240px;
-    grid-template-rows: 80px 68px 68px;
+  .data-table:not(.mobile-media-table) :is(td, th) {
+    padding-inline: 3px;
+    font-size: 0.75rem;
   }
   .data-table .table-thumbnail {
-    display: block;
-    width: 64px;
-    height: 64px;
+    width: 42px;
+    height: 48px;
   }
-  .data-table .table-name {
-    gap: 6px;
+  .data-table :is(.metadata-count, .activity-counts > span) {
+    gap: 4px;
+  }
+}
+@container (width < 580px) {
+  /* Keep filename, counts and actions readable beside the expanded sidebar. */
+  .data-table:not(.mobile-media-table) tr {
+    grid-template-columns: 26px minmax(0, 1fr) 52px 52px 72px 60px;
+  }
+  .data-table:not(.mobile-media-table) tr > :is(:nth-child(6), :nth-child(7)) {
+    display: none;
   }
 }

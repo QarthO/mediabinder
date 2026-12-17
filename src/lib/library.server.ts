@@ -1,4 +1,8 @@
-import { recordMediaActivity, mediaStats } from "./media-activity.server"
+import {
+  recordMediaActivity,
+  mediaStats,
+  noActivity,
+} from "./media-activity.server"
 import {
   requireTagEdit,
   sharedRootsFor,
@@ -78,6 +82,7 @@ export const load = Effect.fn("Library.load")(function* (
       .queryRows<T & RowDataPacket>(operation, sql, values)
       .pipe(Effect.map((result) => result as unknown as T[]))
   const [
+    activity,
     copies,
     sets,
     posts,
@@ -92,6 +97,7 @@ export const load = Effect.fn("Library.load")(function* (
     displayNames,
   ] = yield* Effect.all(
     [
+      mediaStats(user.id),
       query<Media & { physical_id: string }>(
         "library.copies",
         `SELECT m.*,m.id AS physical_id,c.id,c.display_name,c.tags,c.created_at,c.cataloged_at,c.sha256,
@@ -191,6 +197,7 @@ export const load = Effect.fn("Library.load")(function* (
     } else
       grouped.set(copy.id, {
         ...copy,
+        activity: activity.get(copy.id) ?? noActivity,
         size: Number(copy.size),
         available: true,
         cataloged: Boolean(copy.cataloged_at),
@@ -407,7 +414,10 @@ const sourceActions = {
   }),
   "media-stats": mutation("media-stats", {
     input: z.object({ id }),
-    run: (value, { userId }) => mediaStats(userId, value.id),
+    run: (value, { userId }) =>
+      mediaStats(userId, value.id).pipe(
+        Effect.map((stats) => stats.get(value.id) ?? noActivity)
+      ),
   }),
   "folder-access": mutation("folder-access", {
     run: (_, { userId }) => folderAccess(userId),
