@@ -18,7 +18,7 @@ import {
   Users,
   UserRoundPlus,
 } from "lucide-react"
-import { toast } from "sonner"
+import { toast } from "./ui/sonner"
 import { action, libraryQuery } from "@/lib/api"
 import { folderIdFromInput } from "@/lib/validation"
 import { dateValue } from "@/lib/utils"
@@ -38,7 +38,7 @@ import {
 } from "./ui/dialog"
 import { ConfirmDialog } from "./ui/confirm-dialog"
 import { Input } from "./ui/input"
-import { DriveSyncButton, useDriveSyncBusy } from "./drive-sync"
+import { DriveSyncButton, useDriveSyncBusy, useStartSync } from "./drive-sync"
 import type { Library } from "@/lib/types"
 
 const sections = [
@@ -151,9 +151,13 @@ function DisplayNameForm({ user }: Pick<Library, "user">) {
         void client.invalidateQueries({ queryKey: libraryQuery.queryKey })
       void client.invalidateQueries({ queryKey: ["browser-accounts"] })
       setDraft(null)
-      toast.success("Display name saved")
+      toast.success(
+        "Display name saved",
+        "Your new name will appear on this account."
+      )
     },
-    onError: (error) => toast.error(error.message),
+    onError: (error) =>
+      toast.error("Could not save display name", error.message),
   })
   return (
     <form
@@ -252,6 +256,7 @@ function FolderDiscovery({
   syncing: boolean
 }) {
   const address = workspace.share_address
+  const startSync = useStartSync()
   const [folder, setFolder] = useState("")
   const client = useQueryClient()
   const folders = useQuery({
@@ -265,19 +270,24 @@ function FolderDiscovery({
     onSuccess: async () => {
       await client.invalidateQueries({ queryKey: ["library"] })
       setFolder("")
-      toast.success("Folder linked. Select Sync all to import its media.")
+      toast.success("Folder linked", "Sync your folders to import the media.", {
+        action: { label: "Sync now", run: startSync },
+      })
     },
-    onError: (e) => toast.error(e.message),
+    onError: (e) => toast.error("Could not link folder", e.message),
   })
   const busy = save.isPending || syncing
   const available = folders.data?.filter(
-    (f) => !workspace.sources.some((s) => s.folder_id === f.id && s.verified)
+    (f) =>
+      !workspace.sources.some(
+        (s) => s.folder_id === f.id && s.verified && !s.read_only
+      )
   )
   return (
     <div className="settings-discovery">
       <div className="settings-link-row">
         <p>
-          In Google Drive, share a folder you own with{" "}
+          In Google Drive, share a folder you own or edit with{" "}
           <button
             type="button"
             className="settings-address"
@@ -285,16 +295,22 @@ function FolderDiscovery({
             onClick={async () => {
               try {
                 await navigator.clipboard.writeText(address)
-                toast.success("Address copied")
+                toast.success(
+                  "Address copied",
+                  "Paste the sync address in Google Drive’s sharing dialog."
+                )
               } catch {
-                toast.error("Could not copy the address.")
+                toast.error(
+                  "Could not copy address",
+                  "Check your clipboard permissions and try again."
+                )
               }
             }}
           >
             {address}
             <Copy size={14} />
           </button>{" "}
-          as a Viewer. Sign in here with the folder owner’s account.
+          as a Viewer. Only the Drive owner can invite MediaBinder viewers.
         </p>
         <Button
           disabled={folders.isFetching || busy}
@@ -410,9 +426,11 @@ const LinkedFolders = memo(function LinkedFolders({
                 <td>
                   {source.read_only
                     ? "View only"
-                    : source.verified
-                      ? "Owner"
-                      : "Pending verification"}
+                    : !source.verified
+                      ? "Pending verification"
+                      : source.is_editor
+                        ? "Editor"
+                        : "Owner"}
                 </td>
                 <td>
                   {source.last_synced_at ? (
@@ -427,7 +445,9 @@ const LinkedFolders = memo(function LinkedFolders({
                 <td>
                   {!source.read_only && (
                     <div className="settings-folder-actions">
-                      {!!source.verified && <FolderViewers source={source} />}
+                      {!!source.verified && !source.is_editor && (
+                        <FolderViewers source={source} />
+                      )}
                       <Tooltip>
                         <TooltipTrigger asChild>
                           <Button
@@ -475,7 +495,7 @@ const LinkedFolders = memo(function LinkedFolders({
           await unlink.mutateAsync(target.folder_id)
           await client.invalidateQueries({ queryKey: ["library"] })
           await router.invalidate()
-          toast.success("Folder unlinked. Its metadata is preserved.")
+          toast.success("Folder unlinked", "Your tags and edits are preserved.")
         }}
       />
     </>
@@ -495,10 +515,13 @@ function FolderViewers({ source }: { source: Source }) {
       if (!operation.remove) setEmail("")
       await client.invalidateQueries({ queryKey: ["library"] })
       toast.success(
-        operation.remove ? "Viewer access removed" : "Viewer access granted"
+        operation.remove ? "Viewer access removed" : "Viewer invited",
+        operation.remove
+          ? "This account can no longer open the shared folder."
+          : "The viewer can sign in with their Google account."
       )
     },
-    onError: (error) => toast.error(error.message),
+    onError: (error) => toast.error("Could not update access", error.message),
   })
   return (
     <Dialog

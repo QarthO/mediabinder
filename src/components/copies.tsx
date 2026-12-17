@@ -1,7 +1,7 @@
 import { Fragment, memo } from "react"
 import { useQuery } from "@tanstack/react-query"
 import { ChevronRight, Copy } from "lucide-react"
-import { toast } from "sonner"
+import { toast } from "./ui/sonner"
 import { Button } from "./ui/button"
 import { action } from "@/lib/api"
 import { bytes, dateValue } from "@/lib/utils"
@@ -61,8 +61,16 @@ function CopyRow({ copy }: { copy: ItemCopy }) {
               navigator.clipboard
                 .writeText(known.map(pathText).join("\n"))
                 .then(
-                  () => toast.success("Path copied"),
-                  () => toast.error("Could not copy the path")
+                  () =>
+                    toast.success(
+                      "Path copied",
+                      "The folder path is on your clipboard."
+                    ),
+                  () =>
+                    toast.error(
+                      "Could not copy path",
+                      "Check your clipboard permissions and try again."
+                    )
                 )
             }}
           >

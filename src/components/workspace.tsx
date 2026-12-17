@@ -63,7 +63,7 @@ import {
   SlidersHorizontal,
   X,
 } from "lucide-react"
-import { toast } from "sonner"
+import { toast } from "./ui/sonner"
 import { Button } from "./ui/button"
 import { Input } from "./ui/input"
 import {
@@ -285,9 +285,9 @@ function WorkspaceContent({
       setNewSet(false)
       setSetName("")
       changePage("sets")
-      toast.success("Set created")
+      toast.success("Set created", "Your new set is ready for media.")
     },
-    onError: (e) => toast.error(e.message),
+    onError: (e) => toast.error("Could not create set", e.message),
   })
   const data = query.data
   const ownsFolders = data.workspace.sources.some((source) => !source.read_only)
@@ -295,7 +295,8 @@ function WorkspaceContent({
     const url = new URL(window.location.href)
     if (url.searchParams.has("addAccountFailed")) {
       toast.error(
-        "Could not add that Google account. Check your invitation and try again."
+        "Could not add account",
+        "Check your Google account and invitation, then try again."
       )
       void navigate({ to: "/media", search: { folders: [] }, replace: true })
     }
@@ -536,7 +537,9 @@ function WorkspaceContent({
           onColor={(name, color) => {
             void action("tag-color", { name, color })
               .then(() => client.invalidateQueries({ queryKey: ["library"] }))
-              .catch((error) => toast.error(error.message))
+              .catch((error) =>
+                toast.error("Could not update tag color", error.message)
+              )
           }}
         />
         <div className="sidebar-bottom">

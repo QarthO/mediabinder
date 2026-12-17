@@ -8,7 +8,7 @@ import {
   type QueryClient,
 } from "@tanstack/react-query"
 import { RefreshCw } from "lucide-react"
-import { toast } from "sonner"
+import { showAlert, toast } from "./ui/sonner"
 import { action } from "@/lib/api"
 import type { SyncRun, SyncStatus } from "@/lib/types"
 import {
@@ -58,12 +58,27 @@ export const DriveSyncButton = memo(function DriveSyncButton({
 }: Omit<ComponentProps<typeof Button>, "onClick" | "children"> & {
   label?: string
 }) {
-  const client = useQueryClient()
   const { data: watching = false } = useQuery({
     ...syncStatusQuery,
     select: isWatched,
   })
   const busy = useIsMutating({ mutationKey: startKey }) > 0 || watching
+  const start = useStartSync()
+  return (
+    <Button
+      {...props}
+      aria-label={busy ? "Syncing folders" : label}
+      disabled={disabled || busy}
+      onClick={start}
+    >
+      <RefreshCw className={busy ? "spin" : ""} />
+      <span>{busy ? "Syncing…" : label}</span>
+    </Button>
+  )
+})
+
+export function useStartSync() {
+  const client = useQueryClient()
   const start = useMutation({
     mutationKey: startKey,
     mutationFn: () => action<SyncRun | null>("sync"),
@@ -77,74 +92,14 @@ export const DriveSyncButton = memo(function DriveSyncButton({
       client.setQueryData(syncStatusQuery.queryKey, status)
       announceSync()
     },
-    onError: (error) => toast.error(error.message),
+    onError: (error) => toast.error("Could not start sync", error.message),
   })
-  return (
-    <Button
-      {...props}
-      aria-label={busy ? "Syncing folders" : label}
-      disabled={disabled || busy}
-      onClick={() => start.mutate()}
-    >
-      <RefreshCw className={busy ? "spin" : ""} />
-      <span>{busy ? "Syncing…" : label}</span>
-    </Button>
-  )
-})
+  return () => start.mutate()
+}
 
 const count = new Intl.NumberFormat()
 function items(value: number) {
   return `${count.format(value)} media ${value === 1 ? "item" : "items"}`
-}
-
-function SyncProgress({ run }: { run: SyncRun }) {
-  const saving = run.phase === "saving" && run.files_total > 0
-  const percent = saving
-    ? Math.min(100, Math.floor((run.files_saved / run.files_total) * 100))
-    : null
-  return (
-    <div className="sync-progress">
-      <span>
-        {saving
-          ? `Saving ${count.format(run.files_saved)} of ${items(run.files_total)}`
-          : `Scanning ${count.format(run.folders_scanned)} ${run.folders_scanned === 1 ? "folder" : "folders"} · ${count.format(run.files_found)} found`}
-      </span>
-      <div
-        className="sync-progress-track"
-        role="progressbar"
-        aria-label="Sync progress"
-        aria-valuemin={0}
-        aria-valuemax={100}
-        aria-valuenow={percent ?? undefined}
-      >
-        <div
-          className={percent === null ? "indeterminate" : undefined}
-          style={percent === null ? undefined : { width: `${percent}%` }}
-        />
-      </div>
-    </div>
-  )
-}
-
-function FormatProgress({ done, total }: { done: number; total: number }) {
-  const percent = Math.min(100, Math.floor((done / total) * 100))
-  return (
-    <div className="sync-progress">
-      <span>
-        Checking video formats ({count.format(done)} of {count.format(total)})
-      </span>
-      <div
-        className="sync-progress-track"
-        role="progressbar"
-        aria-label="Video format check progress"
-        aria-valuemin={0}
-        aria-valuemax={100}
-        aria-valuenow={percent}
-      >
-        <div style={{ width: `${percent}%` }} />
-      </div>
-    </div>
-  )
 }
 
 // Format checks that make no progress this long are given up on: a file Drive
@@ -164,43 +119,38 @@ function present(
   }
   const id = `drive-sync-${run.run_id}`
   const onDismiss = () => hideSyncRun(watcher, run.run_id)
-  const finished = `Synced ${items(run.item_count ?? run.files_total)}`
+  const finished = items(run.item_count ?? run.files_total)
   if (update.toast === "progress") {
-    // A default toast with a spinner icon: Sonner's loading toasts cannot be
-    // closed, and this one lasts as long as the sync.
-    toast("Syncing Google Drive", {
+    const saving = run.phase === "saving" && run.files_total > 0
+    showAlert({
+      kind: "progress",
       id,
-      icon: <RefreshCw className="spin" size={16} aria-hidden />,
-      description: <SyncProgress run={run} />,
-      duration: Infinity,
-      closeButton: true,
       onDismiss,
+      title: "Syncing Google Drive",
+      description: saving
+        ? `Saving ${count.format(run.files_saved)} of ${items(run.files_total)}`
+        : `Scanning ${count.format(run.folders_scanned)} ${run.folders_scanned === 1 ? "folder" : "folders"} · ${items(run.files_found)} found`,
+      progress: saving
+        ? Math.min(100, Math.floor((100 * run.files_saved) / run.files_total))
+        : null,
     })
-  } else if (update.toast === "checking" && update.codecs)
-    toast(finished, {
+  } else if (update.toast === "checking" && update.codecs) {
+    const { done, total } = update.codecs
+    showAlert({
+      kind: "progress",
       id,
-      icon: <RefreshCw className="spin" size={16} aria-hidden />,
-      description: (
-        <FormatProgress done={update.codecs.done} total={update.codecs.total} />
-      ),
-      duration: Infinity,
-      closeButton: true,
       onDismiss,
+      title: "Checking video formats",
+      description: `${finished} synced · ${count.format(done)} of ${count.format(total)} videos checked`,
+      progress: Math.min(100, Math.floor((100 * done) / total)),
     })
-  else if (update.toast === "success")
-    toast.success(finished, {
+  } else if (update.toast === "success") {
+    toast.success("Sync complete", `${finished} synced from Google Drive.`, {
       id,
-      icon: undefined,
-      description: undefined,
-      duration: 5000,
     })
-  else if (update.toast === "error")
-    toast.error(run.error ?? "Sync failed. Please try again.", {
-      id,
-      icon: undefined,
-      description: undefined,
-      duration: 8000,
-    })
+  } else if (update.toast === "error") {
+    toast.error("Sync failed", run.error ?? "Please try again.", { id })
+  }
 }
 
 // Mirrors the server's sync run into a single updating toast. Toasts are an

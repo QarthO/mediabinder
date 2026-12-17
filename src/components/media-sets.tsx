@@ -5,7 +5,7 @@ import { useMobile } from "@/hooks/use-mobile"
 import { MetadataPicker, MembershipCheckbox } from "./metadata-picker"
 import { Plus, X, FolderOpen } from "lucide-react"
 import { useMutation, useQueryClient } from "@tanstack/react-query"
-import { toast } from "sonner"
+import { toast } from "./ui/sonner"
 import { action } from "@/lib/api"
 import type { Media, MediaSet } from "@/lib/types"
 import { Command, CommandInput, CommandItem, CommandList } from "./ui/command"
@@ -57,7 +57,7 @@ export const MediaSets = memo(
         await client.invalidateQueries({ queryKey: ["library"] })
         if (!mobile) input.current?.focus()
       },
-      onError: (error) => toast.error(error.message),
+      onError: (error) => toast.error("Could not update sets", error.message),
       onSettled: () => {
         busy.current = false
       },

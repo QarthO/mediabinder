@@ -161,13 +161,6 @@ tbody[aria-label="Scrollable media rows"]:focus-visible {
     display: none;
   }
 }
-.sync-progress {
-  display: grid;
-  gap: 7px;
-  min-width: 220px;
-  margin-top: 2px;
-  font-variant-numeric: tabular-nums;
-}
 .sync-progress-track {
   position: relative;
   height: 4px;

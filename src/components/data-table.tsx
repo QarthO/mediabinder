@@ -43,7 +43,7 @@ import {
   MoreHorizontal,
 } from "lucide-react"
 import { useMutation, useQueryClient } from "@tanstack/react-query"
-import { toast } from "sonner"
+import { toast } from "./ui/sonner"
 import { action } from "@/lib/api"
 import { Tooltip, TooltipContent, TooltipTrigger } from "./ui/tooltip"
 import { Thumbnail } from "./thumbnail"
@@ -813,7 +813,7 @@ export const MediaTags = memo(
     const remove = useMutation({
       mutationFn: (tag: string) => action("remove-tag", { id: media.id, tag }),
       onSuccess: () => client.invalidateQueries({ queryKey: ["library"] }),
-      onError: (error) => toast.error(error.message),
+      onError: (error) => toast.error("Could not remove tag", error.message),
     })
     const chips = media.tags.map((tag) => (
       <span className="tag" style={tagStyle(colors[tag])} key={tag}>
@@ -878,8 +878,16 @@ const MediaActions = memo(function MediaActions({
       navigator.clipboard?.writeText(value) ??
       Promise.reject(new Error("Clipboard unavailable"))
     ).then(
-      () => toast.success("Copied to clipboard"),
-      () => toast.error("Could not copy. Check clipboard permissions.")
+      () =>
+        toast.success(
+          "Copied to clipboard",
+          "You can now paste the selected value."
+        ),
+      () =>
+        toast.error(
+          "Could not copy",
+          "Check your clipboard permissions and try again."
+        )
     )
   return (
     <div className="media-row-actions">

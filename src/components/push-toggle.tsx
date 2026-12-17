@@ -2,7 +2,7 @@ import { memo } from "react"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { BellRing } from "lucide-react"
 import { Switch } from "radix-ui"
-import { toast } from "sonner"
+import { toast } from "./ui/sonner"
 import { action } from "@/lib/api"
 import { Button } from "./ui/button"
 import "./push-toggle.css"
@@ -142,7 +142,8 @@ export const PushToggle = memo(function PushToggle({
     ) => (input ? enable(input.key, input.permission) : disable()),
     onError: () =>
       toast.error(
-        "Could not change push notifications. Check your browser permissions and try again."
+        "Could not update push settings",
+        "Check your browser permissions and try again."
       ),
     onSettled: () => client.invalidateQueries({ queryKey }),
   })

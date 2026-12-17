@@ -70,7 +70,7 @@ const registrationAllowed = Effect.fn("Auth.registrationAllowed")(function* (
   const invited = yield* db.queryRows<RowDataPacket>(
     "auth.invited",
     `SELECT 1 FROM folder_invites i JOIN drive_folder f ON f.user_id=i.owner_id
-     AND f.folder_id=i.folder_id WHERE i.email=? AND f.verified=TRUE LIMIT 1`,
+     AND f.folder_id=i.folder_id WHERE i.email=? AND f.verified=TRUE AND f.is_editor=FALSE LIMIT 1`,
     [email.toLowerCase()]
   )
   if (invited.length) return true
