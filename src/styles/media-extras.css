@@ -10,6 +10,20 @@
   display: flex;
   flex-shrink: 0;
 }
+/* Both halves press together, including the popover trigger. */
+.censor-control > button:active {
+  translate: none;
+  transform: none;
+  scale: none;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .censor-control {
+    transition: transform 110ms ease-out;
+  }
+  .censor-control:has(> button:active) {
+    transform: scale(0.94);
+  }
+}
 .library-toolbar .thumbnail-blur-toggle {
   width: 36px;
   flex-shrink: 0;
