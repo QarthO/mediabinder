@@ -474,6 +474,7 @@ function WorkspaceContent({
       <aside className="sidebar">
         <div className="sidebar-brand">
           <Brand compact={sidebarCollapsed} />
+          {!mobile && <NotificationBell />}
         </div>
         <button
           className="search-trigger"
@@ -553,6 +554,7 @@ function WorkspaceContent({
       </aside>
     ),
     [
+      mobile,
       sidebarCollapsed,
       selectedFolders,
       pathname,
@@ -650,7 +652,7 @@ function WorkspaceContent({
               disabled={!ownsFolders}
             />
           )}
-          <NotificationBell />
+          {mobile && <NotificationBell />}
           <DriveSyncMonitor />
         </header>
         <div

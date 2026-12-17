@@ -315,3 +315,27 @@
     flex-basis: 100%;
   }
 }
+.settings-address[data-copied="true"] {
+  color: var(--success);
+}
+.settings-address > [aria-hidden] {
+  display: grid;
+}
+.settings-address svg {
+  grid-area: 1 / 1;
+}
+.settings-address[data-copied="false"] svg:last-child,
+.settings-address[data-copied="true"] svg:first-child {
+  opacity: 0;
+  transform: scale(0.5) rotate(-30deg);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .settings-address {
+    transition: color 160ms;
+  }
+  .settings-address svg {
+    transition:
+      opacity 140ms,
+      transform 190ms cubic-bezier(0.2, 0.85, 0.3, 1.4);
+  }
+}
