@@ -1,3 +1,10 @@
+import {
+  requireTagEdit,
+  sharedRootsFor,
+  sharedSets,
+  requireSetEdit,
+} from "./shared-edits.server"
+import { mediaRights } from "./folder-access"
 import * as Profile from "./profile.server"
 import * as Push from "./web-push.server"
 import { Effect } from "effect"
@@ -151,7 +158,7 @@ export const load = Effect.fn("Library.load")(function* (
       // Viewer rows deliberately omit owner, parent, Drive file, set and post identifiers.
       query<Media & { folder_id: string; physical_id: string }>(
         "library.sharedMedia",
-        `SELECT r.folder_id,m.id AS physical_id,c.id,c.display_name,c.tags,c.created_at,c.cataloged_at,
+        `SELECT r.folder_id,r.rights,m.id AS physical_id,c.id,c.display_name,c.tags,c.created_at,c.cataloged_at,
          m.raw_name,m.mime_type,m.uploaded_at,m.size,m.width,m.height,m.duration_ms,m.video_codec
          FROM (${viewerRoots}) r JOIN media_source s USING(user_id,folder_id)
          JOIN media m ON m.id=s.media_id AND m.user_id=s.user_id AND m.available=TRUE
@@ -206,6 +213,10 @@ export const load = Effect.fn("Library.load")(function* (
   for (const { folder_id, physical_id, ...copy } of sharedCopies) {
     const existing = grouped.get(copy.id)
     if (existing) {
+      if (existing.read_only)
+        existing.rights = [
+          ...new Set([...(existing.rights ?? []), ...(copy.rights ?? [])]),
+        ]
       if (!existing.source_ids.includes(folder_id))
         existing.source_ids.push(folder_id)
       if (!seenShared.has(physical_id)) existing.copy_count++
@@ -322,6 +333,13 @@ const viewer = folder.extend({
   email: z.string().trim().toLowerCase().max(254).pipe(z.email()),
 })
 const permissions = viewer.extend({
+  rights: z
+    .array(z.enum(mediaRights))
+    .max(mediaRights.length)
+    .transform((values) =>
+      mediaRights.filter((right) => values.includes(right))
+    )
+    .optional(),
   canInvite: z.boolean(),
   canRemove: z.boolean(),
 })
@@ -635,13 +653,82 @@ const editActions = {
         })
       ),
   }),
+  "rename-shared": mutation("rename-shared", {
+    input: z.object({ id, displayName: z.string().trim().min(1).max(255) }),
+    run: (value, { userId }) =>
+      transaction((session) =>
+        Effect.gen(function* () {
+          const grants = yield* sharedRootsFor(session, userId, value.id)
+          if (!grants.some((g) => g.rights.includes("rename")))
+            return yield* new NotFoundError({ resource: "Item" })
+          yield* session.execute(
+            "UPDATE catalog SET display_name=? WHERE id=?",
+            [value.displayName, value.id]
+          )
+          yield* markCataloged(session, value.id)
+          return { ok: true }
+        })
+      ),
+  }),
+  "shared-sets": mutation("shared-sets", {
+    input: z.object({ id }),
+    run: ({ id }, { userId }) => sharedSets(userId, id),
+  }),
+  "edit-shared-set": mutation("edit-shared-set", {
+    input: z.union([
+      z.object({ id, setId: id, remove: z.boolean() }),
+      z.object({ id, displayName: setName }),
+    ]),
+    run: (value, { userId }) =>
+      transaction((session) =>
+        Effect.gen(function* () {
+          let setId: string
+          if ("setId" in value) {
+            setId = value.setId
+            yield* requireSetEdit(
+              session,
+              userId,
+              value.id,
+              setId,
+              value.remove
+            )
+          } else {
+            const grants = yield* sharedRootsFor(session, userId, value.id)
+            const grant = grants.find((g) => g.rights.includes("createSets"))
+            if (!grant) return yield* new NotFoundError({ resource: "Item" })
+            setId = randomUUID()
+            yield* insertSet(
+              session,
+              grant.user_id,
+              setId,
+              value.displayName,
+              []
+            )
+          }
+          yield* session.execute(
+            "remove" in value && value.remove
+              ? "DELETE FROM catalog_set_member WHERE set_id=? AND catalog_id=?"
+              : "INSERT IGNORE INTO catalog_set_member VALUES (?,?)",
+            [setId, value.id]
+          )
+          yield* markCataloged(session, value.id)
+          return { id: setId }
+        })
+      ),
+  }),
   "add-tags": mutation("add-tags", {
     input: editMediaTags,
     run: (value, { userId }) =>
       transaction((session) =>
         Effect.gen(function* () {
           for (const target of value.ids)
-            yield* requireAccessible(session, userId, "media", target)
+            yield* requireTagEdit(
+              session,
+              userId,
+              target,
+              value.tags,
+              value.remove
+            )
           yield* Tags.ensure(value.tags, session)
           for (const target of value.ids) {
             const current = yield* catalogTags(session, target)
@@ -664,7 +751,7 @@ const editActions = {
       transaction((session) =>
         Effect.gen(function* () {
           for (const target of value.ids)
-            yield* requireAccessible(session, userId, "media", target)
+            yield* requireTagEdit(session, userId, target, [], value.tags)
           for (const target of value.ids) {
             const current = yield* catalogTags(session, target)
             const remaining = yield* parseInput(
@@ -683,7 +770,7 @@ const editActions = {
     run: (value, { userId }) =>
       transaction((session) =>
         Effect.gen(function* () {
-          yield* requireAccessible(session, userId, "media", value.id)
+          yield* requireTagEdit(session, userId, value.id, [], [value.tag])
           const current = yield* catalogTags(session, value.id)
           yield* writeTags(
             session,

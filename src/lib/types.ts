@@ -1,4 +1,6 @@
+import type { MediaRight } from "./folder-access"
 export interface Media {
+  rights?: MediaRight[]
   read_only?: boolean
   id: string
   display_name: string
