@@ -1,3 +1,5 @@
+import { NotificationBell, NotificationsPage } from "./notifications"
+import { Bell } from "lucide-react"
 import { SetCard } from "./set-card"
 import { filterSets } from "@/lib/set-filters"
 import { hasDuplicates, reclaimableBytes } from "@/lib/duplicates"
@@ -443,7 +445,7 @@ function WorkspaceContent({
   const title =
     currentSet?.display_name ??
     navItems.find((n) => n.id === page)?.label ??
-    "Settings"
+    (page === "notifications" ? "Notifications" : "Settings")
   const openSet = useCallback(
     (set: MediaSet) => {
       setMobileSidebar(false)
@@ -633,17 +635,22 @@ function WorkspaceContent({
               <span>Edit set</span>
             </Button>
           )}
-          <DriveSyncButton
-            className="header-sync"
-            variant="outline"
-            disabled={!ownsFolders}
-          />
+          {page === "settings" || page === "notifications" ? (
+            <span style={{ marginLeft: "auto" }} />
+          ) : (
+            <DriveSyncButton
+              className="header-sync"
+              variant="outline"
+              disabled={!ownsFolders}
+            />
+          )}
+          <NotificationBell />
           <DriveSyncMonitor />
         </header>
         <div
           className={`workspace-content ${page === "all" ? "media-workspace" : page === "sets" ? "sets-workspace" : ""}`}
         >
-          {page !== "settings" && (
+          {page !== "settings" && page !== "notifications" && (
             <div
               className={`library-toolbar ${mobileSearch ? "mobile-search-open" : ""}`}
             >
@@ -691,7 +698,9 @@ function WorkspaceContent({
               />
             </div>
           )}
-          {page === "settings" ? (
+          {page === "notifications" ? (
+            <NotificationsPage />
+          ) : page === "settings" ? (
             <Suspense
               fallback={<div className="empty-state">Loading settings…</div>}
             >
@@ -918,6 +927,10 @@ function WorkspaceContent({
                       <ChevronRight size={14} />
                     </CommandItem>
                   ))}
+                  <CommandItem onSelect={() => changePage("notifications")}>
+                    <Bell size={16} />
+                    Notifications
+                  </CommandItem>
                   <CommandItem onSelect={() => changePage("settings")}>
                     <Settings size={16} />
                     Settings

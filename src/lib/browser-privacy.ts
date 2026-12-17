@@ -11,6 +11,7 @@ const staticRoutes = new Set([
   "/media",
   "/sets",
   "/settings",
+  "/notifications",
   "/api/library",
 ])
 
