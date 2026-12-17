@@ -1,5 +1,12 @@
-import { Switch } from "radix-ui"
-import { memo, useState, useCallback, type ReactElement } from "react"
+import {
+  PermissionPicker,
+  permissionNames,
+  selected,
+  changePermissions,
+  roleName,
+  type Key,
+} from "./permission-picker"
+import { useState, useCallback, type ReactElement } from "react"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import {
   Check,
@@ -7,16 +14,14 @@ import {
   Plus,
   Minus,
   FolderOpen,
-  Images,
-  Layers,
   ShieldCheck,
-  Tag,
   UserRoundMinus,
   UserRoundPlus,
   Users,
 } from "lucide-react"
 import { action } from "@/lib/api"
 import {
+  canEditMember,
   mediaRights,
   type FolderAccess,
   type FolderMember,
@@ -43,51 +48,8 @@ export function useFolderAccess() {
     retry: false,
   })
 }
-const labels = {
-  view: "View",
-  download: "Download",
-  rename: "Rename",
-  addTags: "Add tags",
-  removeTags: "Remove tags",
-  createTags: "Create tags",
-  createSets: "Create sets",
-  addSets: "Add to sets",
-  removeSets: "Remove from sets",
-  canInvite: "Invite users",
-  canRemove: "Remove invites",
-}
-const groups = [
-  { name: "Media", icon: Images, keys: ["view", "download", "rename"] },
-  { name: "Tags", icon: Tag, keys: ["addTags", "removeTags", "createTags"] },
-  { name: "Sets", icon: Layers, keys: ["createSets", "addSets", "removeSets"] },
-  { name: "Access", icon: Users, keys: ["canInvite", "canRemove"] },
-] as const
-type Key = keyof typeof labels
-export function permissionNames(member: FolderMember) {
-  return [...selected(member)].map((key) => labels[key]).join(", ")
-}
-function selected(member?: FolderMember) {
-  const keys = new Set<Key>(["view", ...(member?.rights ?? [])])
-  if (member?.canInvite) keys.add("canInvite")
-  if (member?.canRemove) keys.add("canRemove")
-  return keys
-}
 function scopeId(folder: FolderAccess) {
   return JSON.stringify([folder.ownerId, folder.folderId])
-}
-
-const descriptions: Record<Key, string> = {
-  view: "See photos and play videos in this folder and its subfolders.",
-  download: "Save original files.",
-  rename: "Change display names in the shared catalog.",
-  addTags: "Apply existing tags to media.",
-  removeTags: "Detach tags from media.",
-  createTags: "Create new tags on media.",
-  createSets: "Create a set with the selected item.",
-  addSets: "Add media to an existing set in this folder.",
-  removeSets: "Remove media from sets without deleting files.",
-  canInvite: "See the user list and invite viewers.",
-  canRemove: "See the user list and revoke viewer access.",
 }
 
 export function AccessDialog({
@@ -123,6 +85,9 @@ export function AccessDialog({
   )
 }
 
+function defaultKeys(folder: FolderAccess) {
+  return folder.canManage ? new Set<Key>(["view", "download"]) : selected()
+}
 type Draft = { keys: Set<Key>; included: boolean }
 function sameKeys(a: Set<Key>, b: Set<Key>) {
   return a.size === b.size && [...a].every((key) => b.has(key))
@@ -152,9 +117,12 @@ function AccessForm({
   const single = data.filter((f) => f.canInvite).length === 1
   const rows = data.flatMap((folder) => {
     const existing = folder.members.find((m) => m.email === address)
-    if (member ? !folder.owner || !existing : !folder.canInvite) return []
+    if (
+      member ? !existing || !canEditMember(folder, existing) : !folder.canInvite
+    )
+      return []
     const id = scopeId(folder)
-    const original = selected(member ? existing : undefined)
+    const original = member ? selected(existing) : defaultKeys(folder)
     const blocked = !member && !!existing
     const draft = drafts.get(id)
     const keys = draft?.keys ?? original
@@ -174,28 +142,25 @@ function AccessForm({
     setDrafts((prev) => new Map(prev).set(id, draft))
   }
   const currentId = current?.id
+  const currentIncluded = current?.included
   const toggle = useCallback(
-    (key: Key, on: boolean) => {
+    (keys: readonly Key[], on: boolean) => {
       if (!currentId) return
       setDrafts((prev) => {
+        const folder = data.find((f) => scopeId(f) === currentId)
+        if (!folder) return prev
         const original = member
-          ? data
-              .find((folder) => scopeId(folder) === currentId)
-              ?.members.find((item) => item.email === member.email)
-          : undefined
-        const next = new Set(prev.get(currentId)?.keys ?? selected(original))
-        if (key !== "view") {
-          if (on) next.add(key)
-          else next.delete(key)
-        }
-        const included = key !== "view" || on
+          ? selected(folder.members.find((item) => item.email === member.email))
+          : defaultKeys(folder)
+        const draft = prev.get(currentId)
+        const base = !currentIncluded ? selected() : (draft?.keys ?? original)
         return new Map(prev).set(currentId, {
-          keys: included ? next : selected(),
-          included,
+          keys: changePermissions(base, keys, on),
+          included: true,
         })
       })
     },
-    [currentId, data, member]
+    [currentId, currentIncluded, data, member]
   )
   const update = useMutation({
     mutationFn: async () => {
@@ -209,11 +174,12 @@ function AccessForm({
             ownerId: folder.ownerId,
             folderId: folder.folderId,
             email: address,
-            rights: folder.owner
+            rights: folder.canManage
               ? mediaRights.filter((key) => keys.has(key))
               : [],
-            canInvite: folder.owner && keys.has("canInvite"),
-            canRemove: folder.owner && keys.has("canRemove"),
+            canManage: folder.owner && keys.has("canManage"),
+            canInvite: folder.canManage && keys.has("canInvite"),
+            canRemove: folder.canManage && keys.has("canRemove"),
           })
           saved.push(id)
         } catch (error) {
@@ -338,7 +304,7 @@ function AccessForm({
                       {blocked
                         ? "Already invited"
                         : included
-                          ? `${keys.size} permission${keys.size === 1 ? "" : "s"}${member && changed ? " · Edited" : ""}`
+                          ? `${roleName(keys)} · ${keys.size} permission${keys.size === 1 ? "" : "s"}${member && changed ? " · Edited" : ""}`
                           : "Not included"}
                     </small>
                   </span>
@@ -352,7 +318,10 @@ function AccessForm({
                     disabled={busy}
                     onClick={() => {
                       setActive(id)
-                      stage(id, { keys: selected(), included: !included })
+                      stage(id, {
+                        keys: defaultKeys(folder),
+                        included: !included,
+                      })
                     }}
                   >
                     {included ? <Check /> : <Plus />}
@@ -396,7 +365,7 @@ function AccessForm({
                   disabled={busy}
                   onClick={() =>
                     stage(current.id, {
-                      keys: selected(),
+                      keys: defaultKeys(current.folder),
                       included: !current.included,
                     })
                   }
@@ -421,32 +390,19 @@ function AccessForm({
                   This account already has access. You can edit its permissions
                   in Users.
                 </p>
+              ) : current.folder.canManage ? (
+                <PermissionPicker
+                  keys={current.keys}
+                  busy={busy}
+                  included={current.included}
+                  owner={current.folder.owner}
+                  toggle={toggle}
+                  pick={(keys) => stage(current.id, { keys, included: true })}
+                />
               ) : (
-                groups.map(({ name, icon: Icon, keys }) =>
-                  !current.folder.owner && name !== "Media" ? null : (
-                    <fieldset key={name}>
-                      <legend>
-                        <Icon size={15} />
-                        {name}
-                      </legend>
-                      {keys.map((key) =>
-                        !current.folder.owner && key !== "view" ? null : (
-                          <PermissionLine
-                            key={key}
-                            name={key}
-                            checked={current.included && current.keys.has(key)}
-                            disabled={busy || (key === "view" && !!member)}
-                            toggle={toggle}
-                          />
-                        )
-                      )}
-                    </fieldset>
-                  )
-                )
-              )}
-              {!current.folder.owner && !current.blocked && (
                 <p className="permission-empty">
-                  Only the owner can grant other permissions.
+                  You can invite people to view this folder. Ask an admin or the
+                  owner for additional permissions.
                 </p>
               )}
             </div>
@@ -475,36 +431,6 @@ function AccessForm({
   )
 }
 
-const PermissionLine = memo(function PermissionLine({
-  name,
-  checked,
-  disabled,
-  toggle,
-}: {
-  name: Key
-  checked: boolean
-  disabled: boolean
-  toggle: (key: Key, on: boolean) => void
-}) {
-  return (
-    <label className="permission-line">
-      <span>
-        <strong>{labels[name]}</strong>
-        <small>{descriptions[name]}</small>
-      </span>
-      <Switch.Root
-        aria-label={labels[name]}
-        className="notice-switch"
-        disabled={disabled}
-        checked={checked}
-        onCheckedChange={(on) => toggle(name, on)}
-      >
-        <Switch.Thumb />
-      </Switch.Root>
-    </label>
-  )
-})
-
 export function MemberActions({
   folder,
   member,
@@ -515,14 +441,15 @@ export function MemberActions({
   const [remove, setRemove] = useState(false)
   const client = useQueryClient()
   const canRemove =
-    folder.owner ||
+    canEditMember(folder, member) ||
     (folder.canRemove &&
+      !member.canManage &&
       !member.canInvite &&
       !member.canRemove &&
       member.rights.every((r: MediaRight) => r === "download"))
   return (
     <div className="access-actions">
-      {folder.owner && (
+      {canEditMember(folder, member) && (
         <AccessDialog
           initialFolder={folder}
           member={member}

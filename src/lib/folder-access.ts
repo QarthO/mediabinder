@@ -30,6 +30,7 @@ export type SharedSet = {
   remove: boolean
 }
 export interface FolderPermissions {
+  canManage: boolean
   canInvite: boolean
   canRemove: boolean
 }
@@ -53,4 +54,24 @@ export interface AccessEvent extends FolderMember {
   actor: string
   operation: "invited" | "changed" | "removed"
   createdAt: string
+}
+
+// Owners alone grant administration. Assigning an inviter also grants the
+// underlying catalog actions. Read old grants as stored until explicitly edited.
+export function effectiveGrant({
+  rights,
+  canInvite,
+  canRemove,
+  canManage,
+}: FolderPermissions & { rights: MediaRight[] }) {
+  return {
+    canManage,
+    canInvite: canInvite || canManage,
+    canRemove: canRemove || canManage,
+    rights: canInvite || canManage ? [...mediaRights] : rights,
+  }
+}
+
+export function canEditMember(folder: FolderAccess, member: FolderMember) {
+  return folder.owner || (folder.canManage && !member.canManage)
 }

@@ -1,3 +1,4 @@
+import { permissionNames } from "./permission-picker"
 import { useState } from "react"
 import { useQuery } from "@tanstack/react-query"
 import {
@@ -11,12 +12,7 @@ import {
 import { action } from "@/lib/api"
 import type { AccessEvent } from "@/lib/folder-access"
 import { isoDate } from "@/lib/utils"
-import {
-  AccessDialog,
-  MemberActions,
-  permissionNames,
-  useFolderAccess,
-} from "./folder-access"
+import { AccessDialog, MemberActions, useFolderAccess } from "./folder-access"
 import { Button } from "./ui/button"
 import { Input } from "./ui/input"
 
@@ -141,7 +137,7 @@ export function ActivitySettings() {
           Access activity
         </h2>
         <span className="muted text-xs">
-          Latest 100 changes to folders you own
+          Latest 100 changes to folders you manage
         </span>
       </header>
       {isError ? (
