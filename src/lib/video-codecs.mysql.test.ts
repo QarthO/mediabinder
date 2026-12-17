@@ -10,8 +10,7 @@ import {
   insertUser,
   library,
   rows,
-  stubAccessToken,
-  stubGoogle,
+  stubLinkedDrive,
   syncDrive,
 } from "@/test/fixtures"
 import { box, concat, ftyp, moov, track } from "@/test/iso-bmff"
@@ -40,8 +39,7 @@ const sha = (bytes: Uint8Array) =>
 // and byte-range reads.
 describeMysql("video codecs", () => {
   useTestDatabase()
-  const google = stubGoogle()
-  stubAccessToken()
+  const google = stubLinkedDrive()
 
   let files: Record<string, Served> = {}
   let reads: Record<string, number> = {}

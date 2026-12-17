@@ -84,13 +84,13 @@ const sizedThumbnailLink = Effect.fn("Thumbnail.link")(function* (
 
 export const ThumbnailSourceLive = Layer.succeed(ThumbnailSource, {
   load: Effect.fn("Thumbnail.load")(function* (key: string) {
-    const [userId, driveId] = key.split(":")
-    const token = yield* Drive.readToken(userId).pipe(
+    const [, driveId] = key.split(":")
+    const token = yield* Drive.readToken().pipe(
       Effect.mapError(
         () =>
           new ThumbnailError({
-            status: 401,
-            message: "Reconnect Google Drive in settings.",
+            status: 502,
+            message: "Google Drive is unavailable. Retry shortly.",
           })
       )
     )

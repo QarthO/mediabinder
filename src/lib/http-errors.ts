@@ -19,7 +19,7 @@ export function publicErrorMessage(error: unknown, fallback: string) {
   // A Drive failure is shown only when its caller wrote a message for it.
   if (error instanceof DriveApiError) return error.userMessage ?? fallback
   return error instanceof Error &&
-    /^(Google |Reconnect |Choose |A sync |The source |This file|Drive watch|Network request)/.test(
+    /^(Google |Choose |A sync |The source |This file|Drive watch|Network request)/.test(
       error.message
     )
     ? error.message

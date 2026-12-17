@@ -258,9 +258,7 @@ const save = Effect.fnUntraced(function* (saved: ReadonlyArray<Saved>) {
  * that has files is spanned (as `DriveWorker.checkCodecs`), so an idle worker
  * exports no traces.
  *
- * Reads the codec of each file and stores it, a chunk at a time. Files of one
- * person share a token: the service account in shared-folder mode, their own
- * Google access otherwise. A person whose token can't be had, or a file that
+ * Reads the codec of each file using the sync account. A file that
  * failed in a Drive hiccup, is left for later; a file that can't be parsed is
  * stored as `unknown`. Stops starting chunks once the pass's time is used.
  */
@@ -273,7 +271,7 @@ const checkPending = Effect.fn("DriveWorker.checkCodecs")(function* (
     byUser.set(file.user_id, [...(byUser.get(file.user_id) ?? []), file])
   const totals = { recorded: 0, unknown: 0, failed: 0, skipped: 0 }
   for (const [userId, list] of byUser) {
-    const token = yield* Drive.readToken(userId).pipe(
+    const token = yield* Drive.readToken().pipe(
       Effect.map(Option.some),
       Effect.catch((error) =>
         Clock.currentTimeMillis.pipe(

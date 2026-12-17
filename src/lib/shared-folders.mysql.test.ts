@@ -19,27 +19,24 @@ import { revokeLegacy } from "./google-grants.server"
 
 const FOLDER = "application/vnd.google-apps.folder"
 
-const folderJson = (id: string, owner = "someone@example.com") =>
-  Response.json({
-    id,
-    name: `Folder ${id.slice(-4)}`,
-    mimeType: FOLDER,
-    owners: [{ emailAddress: owner }],
-    capabilities: { canListChildren: true },
-  })
+const folder = (id: string, owner: string) => ({
+  id,
+  name: id,
+  sharedWithMeTime: "2026-09-01T00:00:00Z",
+  mimeType: FOLDER,
+  owners: [{ emailAddress: owner }],
+  capabilities: { canListChildren: true },
+})
 const denied = (status: number, reason: string) =>
   Response.json({ error: { errors: [{ reason }] } }, { status })
 
 type Call = { method: string; url: URL; token: string }
 
-// Linking folders in shared-folder mode: MediaBinder reads Drive as a service
-// account, so a user may only link folders they own or picked themselves.
 describeMysql("shared folders", () => {
   useTestDatabase()
   const google = stubGoogle()
   stubAccessToken(() => "user-token")
 
-  // Shared-folder mode is switched on by a service account key.
   beforeAll(() => {
     const { privateKey } = generateKeyPairSync("rsa", { modulusLength: 2048 })
     process.env.GOOGLE_SERVICE_ACCOUNT_KEY = JSON.stringify({
@@ -56,8 +53,6 @@ describeMysql("shared folders", () => {
     resetServiceAccountCache()
   })
 
-  // Answers Drive per request, keyed by who asks: the user or the service
-  // account. Other Google endpoints answer as the real ones do.
   function drive(answer: (call: Call) => Response) {
     const calls: Call[] = []
     const revocations: string[] = []
@@ -80,168 +75,142 @@ describeMysql("shared folders", () => {
     })
     return { calls, revocations }
   }
-  const linked = (userId: string, folderId: string) =>
-    rows<{ share_permission_id: string | null }>(
-      "SELECT share_permission_id FROM drive_folder WHERE user_id=? AND folder_id=?",
-      [userId, folderId]
-    )
-
-  test("a picked folder is shared with the service account and linked", async () => {
+  test("discovery filters foreign, ownerless, inherited and restricted shares across all pages", async () => {
     const user = await insertUser()
-    const id = `${user.id}-picked`
-    const { calls } = drive(({ method, url }) =>
-      method === "POST" && url.pathname.endsWith("/permissions")
-        ? Response.json({ id: "perm-1" })
-        : folderJson(id)
-    )
-
-    const result = await act(user, "source", { folderId: id, share: true })
-
-    expect(result).toMatchObject({ status: "linked" })
-    // The share is made with the user's own token, without emailing anyone.
-    const share = calls.find((call) => call.method === "POST")!
-    expect(share.token).toBe("user-token")
-    expect(share.url.searchParams.get("sendNotificationEmail")).toBe("false")
-    expect(await linked(user.id, id)).toEqual([
-      { share_permission_id: "perm-1" },
+    const mine = folder("my-shared-folder", user.email.toUpperCase())
+    drive(({ url, token }) => {
+      if (token !== "sa-token") return denied(401, "invalid")
+      if (url.searchParams.get("pageToken"))
+        return Response.json({ files: [mine] })
+      return Response.json({
+        files: [
+          folder("other", "someone@example.com"),
+          { ...mine, id: "ownerless", owners: undefined },
+          {
+            ...mine,
+            id: "restricted",
+            capabilities: { canListChildren: false },
+          },
+          {
+            ...mine,
+            id: "inherited",
+            parents: ["parent"],
+            sharedWithMeTime: undefined,
+          },
+        ],
+        nextPageToken: "next",
+      })
+    })
+    expect(await act(user, "folders", {})).toEqual([
+      { id: mine.id, name: mine.name },
     ])
   })
-
-  test("someone else's folder cannot be linked even when MediaBinder can read it", async () => {
+  test("a group share without an individual timestamp must appear in the sync account's shared roots", async () => {
     const user = await insertUser()
-    const id = `${user.id}-foreign`
-    // The user's token cannot see it (not picked); the service account can,
-    // because another user shared it, and the owner is someone else.
-    drive(({ token }) =>
-      token === "user-token" ? denied(404, "notFound") : folderJson(id)
+    const id = `${user.id}-group`
+    const root = { ...folder(id, user.email), sharedWithMeTime: undefined }
+    let shared = false
+    drive(({ url }) =>
+      url.pathname.endsWith("/files")
+        ? Response.json({ files: shared ? [root] : [] })
+        : Response.json(root)
     )
-
-    await expect(act(user, "source", { folderId: id })).rejects.toThrow(
-      /Google Drive picker/
-    )
-    expect(await linked(user.id, id)).toEqual([])
+    const link = () => act(user, "source", { folderId: id })
+    await expect(link()).rejects.toMatchObject({ _tag: "DriveAccessError" })
+    shared = true
+    await link()
+    expect(
+      await rows("SELECT verified FROM drive_folder WHERE user_id=?", [user.id])
+    ).toEqual([{ verified: 1 }])
   })
-
-  test("a folder the user owns and shared manually links by ID", async () => {
+  test("only the verified Google owner can link a directly shared root", async () => {
     const user = await insertUser()
     const id = `${user.id}-owned`
-    drive(({ token }) =>
-      token === "user-token"
-        ? denied(404, "notFound")
-        : folderJson(id, user.email)
-    )
-
-    expect(await act(user, "source", { folderId: id })).toMatchObject({
-      status: "linked",
-    })
-    expect(await linked(user.id, id)).toEqual([{ share_permission_id: null }])
-  })
-
-  test("existing folders Google won't let MediaBinder share ask the user to share them", async () => {
-    const user = await insertUser()
-    const id = `${user.id}-existing`
-    drive(({ method, token }) =>
-      method === "POST"
-        ? denied(403, "appNotAuthorizedToChild")
-        : token === "user-token"
-          ? folderJson(id)
-          : denied(404, "notFound")
-    )
-
-    const result = (await act(user, "source", {
-      folderId: id,
-      share: true,
-    })) as { ok: boolean; status: string; reason: string }
-
-    expect(result).toMatchObject({ ok: false, status: "needs-share" })
-    expect(result.reason).toMatch(/already has files/)
-    expect(await linked(user.id, id)).toEqual([])
-  })
-
-  test("a folder MediaBinder sees but can't list isn't linked", async () => {
-    const user = await insertUser()
-    const id = `${user.id}-metadata-only`
-    // Inside a limited-access folder, Drive shows the folder to anyone with
-    // access to its parent but lists its contents as empty.
-    drive(({ token }) =>
-      token === "user-token"
-        ? folderJson(id)
-        : Response.json({
-            id,
-            name: "Limited",
-            mimeType: FOLDER,
-            capabilities: { canListChildren: false },
-          })
-    )
-
-    expect(await act(user, "source", { folderId: id })).toMatchObject({
-      status: "needs-share",
-    })
-    expect(await linked(user.id, id)).toEqual([])
-  })
-
-  test("unlinking removes MediaBinder's share unless another user still syncs the folder", async () => {
-    const user = await insertUser()
-    const other = await insertUser()
-    const id = `${user.id}-unlink`
-    await execute(
-      "INSERT INTO drive_folder(user_id,folder_id,folder_name,share_permission_id) VALUES (?,?,?,?),(?,?,?,?)",
-      [user.id, id, "Shared", "perm-9", other.id, id, "Shared", null]
-    )
-    const { calls } = drive(() => new Response(null, { status: 204 }))
-
-    const kept = await act(user, "remove-source", { folderId: id })
-    expect(kept).toMatchObject({ access_removed: false })
-    expect(calls.filter((call) => call.method === "DELETE")).toEqual([])
-
-    // Now the only syncing user: the share is deleted at Google.
-    await insertFolder(user.id, id, "Shared")
-    await execute(
-      "UPDATE drive_folder SET share_permission_id='perm-9' WHERE user_id=?",
-      [user.id]
-    )
-    await execute("DELETE FROM drive_folder WHERE user_id=?", [other.id])
-    const removed = await act(user, "remove-source", { folderId: id })
-    expect(removed).toMatchObject({ access_removed: true })
+    const link = () => act(user, "source", { folderId: id })
+    const answer = (email: string, inherited = false) =>
+      drive(() =>
+        Response.json({
+          ...folder(id, email),
+          ...(inherited
+            ? { parents: ["parent"], sharedWithMeTime: undefined }
+            : {}),
+        })
+      )
+    answer("someone@example.com")
+    await expect(link()).rejects.toMatchObject({ _tag: "DriveAccessError" })
+    answer(user.email, true)
+    await expect(link()).rejects.toMatchObject({ _tag: "DriveAccessError" })
+    answer(user.email)
+    await execute("UPDATE user SET emailVerified=FALSE WHERE id=?", [user.id])
+    await expect(link()).rejects.toMatchObject({ _tag: "ValidationError" })
+    expect(await rows("SELECT * FROM drive_folder")).toEqual([])
+    await execute("UPDATE user SET emailVerified=TRUE WHERE id=?", [user.id])
+    await link()
     expect(
-      calls.find((call) => call.method === "DELETE")!.url.pathname
-    ).toMatch(/\/permissions\/perm-9$/)
+      await rows(
+        "SELECT folder_id,verified FROM drive_folder WHERE user_id=?",
+        [user.id]
+      )
+    ).toEqual([{ folder_id: id, verified: 1 }])
   })
 
-  test("syncing a folder MediaBinder can no longer open fails instead of hiding its media", async () => {
+  test.each([
+    "removed",
+    "denied",
+    "restricted",
+    "transferred",
+    "missing-owner",
+    "inherited",
+  ])(
+    "a %s share loses availability and grants without losing catalog history",
+    async (reason) => {
+      const user = await insertUser()
+      const id = `${user.id}-root`
+      await insertFolder(user.id, id)
+      const media = await insertMedia({ userId: user.id, folder: id })
+      await execute(
+        "INSERT INTO folder_invites(owner_id,folder_id,email) VALUES (?,?,?)",
+        [user.id, id, "viewer@example.com"]
+      )
+      drive(() => {
+        if (reason === "denied")
+          return denied(403, "insufficientFilePermissions")
+        if (reason === "removed") return denied(404, "notFound")
+        const info = folder(
+          id,
+          reason === "transferred" ? "someone@example.com" : user.email
+        )
+        return Response.json({
+          ...info,
+          ...(reason === "inherited"
+            ? { parents: ["parent"], sharedWithMeTime: undefined }
+            : {}),
+          owners: reason === "missing-owner" ? [] : info.owners,
+          capabilities: { canListChildren: reason !== "restricted" },
+        })
+      })
+      await expect(syncDrive(user.id)).rejects.toMatchObject({
+        _tag: "DriveAccessError",
+      })
+      expect(
+        await rows("SELECT available FROM media WHERE id=?", [media])
+      ).toEqual([{ available: 0 }])
+      expect(
+        await rows("SELECT verified FROM drive_folder WHERE folder_id=?", [id])
+      ).toEqual([{ verified: 0 }])
+      expect(await rows("SELECT * FROM folder_invites")).toEqual([])
+    }
+  )
+
+  test("a temporary Drive error preserves verified access", async () => {
     const user = await insertUser()
-    const id = `${user.id}-unshared`
-    await insertFolder(user.id, id, "Unshared")
+    const id = `${user.id}-root`
+    await insertFolder(user.id, id)
     const media = await insertMedia({ userId: user.id, folder: id })
-    // Drive would list the unshared folder as empty; the access check fails first.
-    drive(({ url }) =>
-      url.pathname.endsWith(`/files/${id}`)
-        ? denied(404, "notFound")
-        : Response.json({ files: [] })
-    )
-
-    await expect(syncDrive(user.id)).rejects.toThrow(
-      /Share it with MediaBinder/
-    )
-    expect(
-      await rows("SELECT available FROM media WHERE id=?", [media])
-    ).toEqual([{ available: 1 }])
-  })
-
-  test("syncing a linked folder MediaBinder can't list fails instead of hiding its media", async () => {
-    const user = await insertUser()
-    const id = `${user.id}-unlistable`
-    await insertFolder(user.id, id, "Limited")
-    const media = await insertMedia({ userId: user.id, folder: id })
-    drive(({ url }) =>
-      url.pathname.endsWith(`/files/${id}`)
-        ? Response.json({ id, capabilities: { canListChildren: false } })
-        : Response.json({ files: [] })
-    )
-
-    await expect(syncDrive(user.id)).rejects.toThrow(
-      /Share it with MediaBinder/
-    )
+    drive(() => denied(503, "backendError"))
+    await expect(syncDrive(user.id)).rejects.toMatchObject({
+      _tag: "DriveApiError",
+    })
     expect(
       await rows("SELECT available FROM media WHERE id=?", [media])
     ).toEqual([{ available: 1 }])
@@ -265,12 +234,22 @@ describeMysql("shared folders", () => {
     const subfolder = (id: string, limited: boolean) => ({
       id,
       name: id,
+      sharedWithMeTime: "2026-09-01T00:00:00Z",
       mimeType: FOLDER,
       inheritedPermissionsDisabled: limited,
     })
     // MediaBinder can read every subfolder (each could be shared with it
     // separately); this user owns only one of the two limited-access ones.
     const { calls } = drive(({ url }) => {
+      if (url.pathname.endsWith("/" + root))
+        return Response.json({
+          id: root,
+          name: root,
+          sharedWithMeTime: "2026-09-01T00:00:00Z",
+          mimeType: FOLDER,
+          capabilities: { canListChildren: true },
+          owners: [{ emailAddress: user.email }],
+        })
       const parent = /'([^']+)' in parents/.exec(
         url.searchParams.get("q") ?? ""
       )?.[1]
@@ -326,10 +305,20 @@ describeMysql("shared folders", () => {
     const folder = (id: string, limited: boolean) => ({
       id,
       name: id,
+      sharedWithMeTime: "2026-09-01T00:00:00Z",
       mimeType: FOLDER,
       inheritedPermissionsDisabled: limited,
     })
     drive(({ url }) => {
+      if (url.pathname.endsWith("/" + root))
+        return Response.json({
+          id: root,
+          name: root,
+          sharedWithMeTime: "2026-09-01T00:00:00Z",
+          mimeType: FOLDER,
+          capabilities: { canListChildren: true },
+          owners: [{ emailAddress: user.email }],
+        })
       const parent = /'([^']+)' in parents/.exec(
         url.searchParams.get("q") ?? ""
       )?.[1]
@@ -367,44 +356,48 @@ describeMysql("shared folders", () => {
     ).toEqual([{ drive_folder_id: open }])
   })
 
-  test("old full-Drive grants are revoked once so sign-in asks only for drive.file", async () => {
-    const user = await insertUser()
-    const legacy = randomUUID(),
-      current = randomUUID()
-    await execute(
-      `INSERT INTO account(id,accountId,providerId,userId,accessToken,refreshToken,scope,createdAt,updatedAt)
+  test.each(["readonly", "file"])(
+    "legacy drive.%s grants are revoked once",
+    async (scope) => {
+      const user = await insertUser()
+      const legacy = randomUUID(),
+        current = randomUUID()
+      await execute(
+        `INSERT INTO account(id,accountId,providerId,userId,accessToken,refreshToken,scope,createdAt,updatedAt)
       VALUES (?,?,'google',?,'old-access','old-refresh',?,NOW(3),NOW(3)),(?,?,'credential',?,NULL,NULL,?,NOW(3),NOW(3))`,
-      [
-        legacy,
-        `${user.id}-google`,
-        user.id,
-        "https://www.googleapis.com/auth/drive.readonly,openid,https://www.googleapis.com/auth/drive.file",
-        current,
-        `${user.id}-other`,
-        user.id,
-        "https://www.googleapis.com/auth/drive.readonly",
-      ]
-    )
-    const { revocations } = drive(() => new Response(null, { status: 500 }))
-
-    expect(await runTracedAppEffect(revokeLegacy())).toBe(1)
-    // The user's token is revoked at Google, which drops the whole grant.
-    expect(revocations).toEqual(["token=user-token"])
-    expect(
-      await rows(
-        "SELECT accessToken,refreshToken,scope FROM account WHERE id=?",
-        [legacy]
-      )
-    ).toEqual([{ accessToken: null, refreshToken: null, scope: null }])
-    // Only Google sign-ins are touched, and only once.
-    expect(
-      (
-        await rows<{ scope: string }>("SELECT scope FROM account WHERE id=?", [
+        [
+          legacy,
+          `${user.id}-google`,
+          user.id,
+          `https://www.googleapis.com/auth/drive.${scope},openid`,
           current,
-        ])
-      )[0].scope
-    ).toBe("https://www.googleapis.com/auth/drive.readonly")
-    expect(await runTracedAppEffect(revokeLegacy())).toBe(0)
-    expect(revocations).toHaveLength(1)
-  })
+          `${user.id}-other`,
+          user.id,
+          "https://www.googleapis.com/auth/drive.readonly",
+        ]
+      )
+      const { revocations } = drive(() => new Response(null, { status: 500 }))
+
+      expect(await runTracedAppEffect(revokeLegacy())).toBe(1)
+      // The user's token is revoked at Google, which drops the whole grant.
+      expect(revocations).toEqual(["token=user-token"])
+      expect(
+        await rows(
+          "SELECT accessToken,refreshToken,scope FROM account WHERE id=?",
+          [legacy]
+        )
+      ).toEqual([{ accessToken: null, refreshToken: null, scope: null }])
+      // Only Google sign-ins are touched, and only once.
+      expect(
+        (
+          await rows<{ scope: string }>(
+            "SELECT scope FROM account WHERE id=?",
+            [current]
+          )
+        )[0].scope
+      ).toBe("https://www.googleapis.com/auth/drive.readonly")
+      expect(await runTracedAppEffect(revokeLegacy())).toBe(0)
+      expect(revocations).toHaveLength(1)
+    }
+  )
 })

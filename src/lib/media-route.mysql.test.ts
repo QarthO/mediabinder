@@ -6,8 +6,7 @@ import {
   insertMedia,
   newUser,
   routeHandler,
-  stubAccessToken,
-  stubGoogle,
+  stubLinkedDrive,
   stubSession,
 } from "@/test/fixtures"
 import { Route } from "@/routes/api.media.$id"
@@ -23,8 +22,7 @@ const upstreamBody = () =>
 // ranges honoured and nothing else reachable.
 describeMysql("media proxy", () => {
   useTestDatabase()
-  const google = stubGoogle()
-  stubAccessToken()
+  const google = stubLinkedDrive()
   const signIn = stubSession()
 
   // `target` is an ID, optionally followed by a query string.

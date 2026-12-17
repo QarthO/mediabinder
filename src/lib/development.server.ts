@@ -95,7 +95,7 @@ export const prepare = Effect.fn("Development.prepare")(function* (
     return yield* Effect.logWarning(
       "MEDIABINDER_DEV_FOLDER_ID is not a Drive folder ID; no folder linked"
     )
-  if (!DriveAccess.sharedFolderMode())
+  if (!DriveAccess.serviceAccount())
     return yield* Effect.logWarning(
       "MEDIABINDER_DEV_FOLDER_ID needs a Drive service account key; no folder linked"
     )

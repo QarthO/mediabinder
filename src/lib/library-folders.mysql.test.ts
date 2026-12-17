@@ -14,8 +14,7 @@ import {
   newUser,
   rejectedStatus,
   rows,
-  stubAccessToken,
-  stubGoogle,
+  stubLinkedDrive,
   syncDrive,
 } from "@/test/fixtures"
 
@@ -249,8 +248,7 @@ type Tree = Record<
 // `Drive.sync` with Google stubbed at `fetch`.
 describeMysql("subfolder sets", () => {
   useTestDatabase()
-  const google = stubGoogle()
-  stubAccessToken()
+  const google = stubLinkedDrive()
 
   // Drive answers each folder listing from `tree`; every file is a unique
   // photo named after its ID.

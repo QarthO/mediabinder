@@ -156,11 +156,8 @@ describe("API authentication", () => {
         visit(file)
       }
       // The route hands `mutate` to libraryPost along with `requireSession`
-      // as its session; the script is a manual check run by an operator.
-      expect([...callers].sort()).toEqual([
-        "scripts/try-shared-folder-link.ts",
-        "src/routes/api.library.ts",
-      ])
+      // as its session.
+      expect([...callers].sort()).toEqual(["src/routes/api.library.ts"])
       const route = program.getSourceFile(resolve(routesDir, "api.library.ts"))!
       const post = routeHandlers(program).find(
         ({ id }) => id === "api.library.ts:POST"

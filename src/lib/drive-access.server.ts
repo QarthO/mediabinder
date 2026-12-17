@@ -1,6 +1,6 @@
 import { createSign } from "node:crypto"
 import { readFileSync } from "node:fs"
-import { Cache, Duration, Effect, Exit, Result, Schedule, Schema } from "effect"
+import { Cache, Duration, Effect, Exit, Result, Schema } from "effect"
 import { HttpClientRequest } from "effect/http"
 import {
   DRIVE_API,
@@ -13,9 +13,9 @@ import {
   ValidationError,
 } from "@/effect/errors"
 
-// Shared-folder mode: users share a folder with MediaBinder's service account,
-// which reads Drive on their behalf. Users only grant the non-sensitive
-// drive.file scope, used by the folder picker and to add/remove that share.
+import { Database } from "@/effect/database"
+import type { RowDataPacket } from "mysql2/promise"
+
 type Environment = Record<string, string | undefined>
 export interface ServiceAccount {
   client_email: string
@@ -64,22 +64,9 @@ export function serviceAccount() {
   if (account === undefined) account = parseServiceAccount()
   return account
 }
-export const sharedFolderMode = () => serviceAccount() !== null
-export const serviceAccountEmail = () => serviceAccount()?.client_email ?? null
-// Optional Google Group (e.g. sync@rien.cloud) whose only member is the service
-// account. Users share with this friendlier address; the account reads through
-// its group membership.
-export function shareGroup(env: Environment = process.env) {
-  return env.GOOGLE_DRIVE_SHARE_GROUP?.trim().toLowerCase() || null
-}
-// The address users share folders with.
-export const shareAddress = () => shareGroup() ?? serviceAccountEmail()
-
-export function pickerConfig(env: Environment = process.env) {
-  const apiKey = env.GOOGLE_PICKER_API_KEY?.trim(),
-    appId = env.GOOGLE_CLOUD_PROJECT_NUMBER?.trim()
-  return apiKey && appId ? { apiKey, appId } : null
-}
+export const shareAddress = () =>
+  process.env.GOOGLE_DRIVE_SHARE_GROUP?.trim().toLowerCase() ||
+  "sync@rien.cloud"
 
 const base64url = (value: string | Buffer) =>
   Buffer.from(value).toString("base64url")
@@ -144,110 +131,74 @@ export function resetServiceAccountCache() {
 export const serviceAccountToken = Effect.fn("DriveAccess.serviceAccountToken")(
   function* () {
     if (!serviceAccount())
-      return yield* new DriveApiError({ operation: "oauth2.token" })
+      return yield* new DriveApiError({
+        operation: "oauth2.token",
+        userMessage: "Folder sync is not configured on this server.",
+      })
     return (yield* Cache.get(tokenCache, "service-account")).token
   }
 )
 
-const GoogleError = Schema.Struct({
-  error: Schema.optionalKey(
-    Schema.Struct({
-      errors: Schema.optionalKey(
-        Schema.Array(
-          Schema.Struct({ reason: Schema.optionalKey(Schema.String) })
-        )
-      ),
-      details: Schema.optionalKey(
-        Schema.Array(
-          Schema.Struct({ reason: Schema.optionalKey(Schema.String) })
-        )
-      ),
-    })
-  ),
-})
-const decodeGoogleError = Schema.decodeUnknownOption(GoogleError)
-
-// What Google's refusal means for the person, in words they can act on.
-function refusal(status: number, payload: unknown) {
-  const error = decodeGoogleError(payload)
-  const reasons =
-    error._tag === "Some"
-      ? [
-          ...(error.value.error?.errors ?? []),
-          ...(error.value.error?.details ?? []),
-        ].map((item) => item.reason ?? "")
-      : []
-  if (
-    status === 401 ||
-    reasons.some((reason) =>
-      /insufficientPermissions|SCOPE_INSUFFICIENT|authError/i.test(reason)
-    )
-  )
-    return new DriveAccessError({
-      code: "scope",
-      message:
-        "Reconnect Google so MediaBinder can share the folders you choose.",
-    })
-  // drive.file may only share a folder when the app can also write every file
-  // inside it, so existing folders must be shared by the user in Drive.
-  if (reasons.includes("appNotAuthorizedToChild"))
-    return new DriveAccessError({
-      code: "not-allowed",
-      message:
-        "Google only lets you add MediaBinder to a folder that already has files.",
-    })
-  if (status === 404)
-    return new DriveAccessError({
-      code: "not-found",
-      message: "Google Drive can't find that folder.",
-    })
-  if (status === 403)
-    return new DriveAccessError({
-      code: "not-allowed",
-      message: "Google Drive didn't allow MediaBinder to share this folder.",
-    })
-  return new DriveAccessError({
-    code: "unavailable",
-    message: `Google Drive is unavailable (${status}). Try again.`,
+const unavailable = () =>
+  new DriveAccessError({
+    code: "not-allowed",
+    message:
+      "Google Drive could not verify this folder. Share it directly with the sync address and sign in as its owner.",
   })
-}
 
-// One Drive v3 call that must succeed. A refusal becomes a DriveAccessError;
-// a call that never got an answer is a DriveApiError.
-const driveCall = Effect.fnUntraced(function* (
+const permissionRefusal = Schema.is(
+  Schema.Struct({
+    error: Schema.Struct({
+      errors: Schema.Array(Schema.Struct({ reason: Schema.String })),
+    }),
+  })
+)
+
+// Use the same refusal for a missing folder and a mismatched owner so a
+// guessed ID cannot disclose another account's shares.
+const read = Effect.fnUntraced(function* <S extends Schema.Constraint>(
   token: string,
-  method: "GET" | "POST" | "DELETE",
   path: string,
   params: Record<string, string>,
-  body?: unknown
+  schema: S
 ) {
-  const operation = driveOperation(method, path)
-  const request = HttpClientRequest.make(method)(`${DRIVE_API}/${path}`, {
+  const operation = driveOperation("GET", path)
+  const request = HttpClientRequest.get(`${DRIVE_API}/${path}`, {
     urlParams: params,
     headers: { Authorization: `Bearer ${token}` },
   })
-  const { status, body: payload } = yield* driveJsonRequest(
-    operation,
-    body ? HttpClientRequest.bodyJsonUnsafe(request, body) : request,
-    { timeout: "20 seconds" }
+  const { status, body } = yield* driveJsonRequest(operation, request, {
+    timeout: "20 seconds",
+  })
+  // A 403 may also be a temporary quota error. Close access only
+  // when Drive specifically reports insufficient file permissions.
+  if (
+    status === 404 ||
+    (status === 403 &&
+      permissionRefusal(body) &&
+      body.error.errors.some(
+        (error) => error.reason === "insufficientFilePermissions"
+      ))
   )
-  if (status >= 200 && status < 300) return payload
-  return yield* refusal(status, payload)
-})
-
-const decodeResponse = <S extends Schema.Constraint>(
-  operation: string,
-  schema: S,
-  payload: unknown
-) =>
-  Schema.decodeUnknownEffect(schema)(payload).pipe(
+    return yield* unavailable()
+  if (status < 200 || status >= 300)
+    return yield* new DriveApiError({
+      operation,
+      status,
+      userMessage: "Google Drive could not check sharing. Try again shortly.",
+    })
+  return yield* Schema.decodeUnknownEffect(schema)(body).pipe(
     Effect.mapError((cause) => new DriveApiError({ operation, cause }))
   )
+})
 
 const Folder = Schema.Struct({
-  id: Schema.String,
+  id: Schema.NonEmptyString,
   name: Schema.String,
   mimeType: Schema.String,
+  trashed: Schema.optionalKey(Schema.Boolean),
+  sharedWithMeTime: Schema.optionalKey(Schema.NonEmptyString),
+  parents: Schema.optionalKey(Schema.Array(Schema.String)),
   owners: Schema.optionalKey(
     Schema.Array(
       Schema.Struct({ emailAddress: Schema.optionalKey(Schema.String) })
@@ -257,104 +208,115 @@ const Folder = Schema.Struct({
     Schema.Struct({ canListChildren: Schema.optionalKey(Schema.Boolean) })
   ),
 })
-export type DriveFolder = typeof Folder.Type
-
-export const getFolder = Effect.fn("DriveAccess.getFolder")(function* (
+const fields =
+  "id,name,mimeType,trashed,parents,sharedWithMeTime,owners(emailAddress),capabilities(canListChildren)"
+const FolderPage = Schema.Struct({
+  files: Schema.Array(Folder),
+  nextPageToken: Schema.optionalKey(Schema.String),
+  incompleteSearch: Schema.optionalKey(Schema.Boolean),
+})
+export const getFolder = Effect.fnUntraced(function* (
   token: string,
-  folderId: string
+  id: string
 ) {
-  const payload = yield* driveCall(token, "GET", `files/${folderId}`, {
-    fields:
-      "id,name,mimeType,owners(emailAddress),capabilities(canListChildren)",
-    supportsAllDrives: "true",
-  })
-  const folder = yield* decodeResponse("files.get", Folder, payload)
-  if (folder.mimeType !== FOLDER_MIME)
-    return yield* new ValidationError({
-      message: "Choose a Google Drive folder.",
-    })
+  const folder = yield* read(
+    token,
+    `files/${encodeURIComponent(id)}`,
+    { fields, supportsAllDrives: "true" },
+    Folder
+  )
+  if (folder.id !== id || folder.mimeType !== FOLDER_MIME || folder.trashed)
+    return yield* unavailable()
   return folder
 })
 
-const CreatedFolder = Schema.Struct({ id: Schema.String, name: Schema.String })
+// A Viewer cannot call permissions.list. Drive reports individual shares
+// in sharedWithMeTime. For a group share without that timestamp, search
+// for the configured group as an explicit reader. Ignore descendants
+// with a visible parent, which could have inherited the group's access.
+const quote = (value: string) =>
+  value.replaceAll("\\", "\\\\").replaceAll("'", "\\'")
+const findRoots = Effect.fnUntraced(function* (token: string, email: string) {
+  const folders: { id: string; name: string }[] = []
+  let next = ""
+  do {
+    const page: typeof FolderPage.Type = yield* read(
+      token,
+      "files",
+      {
+        q: `trashed = false and mimeType = '${FOLDER_MIME}' and '${quote(email)}' in owners and (sharedWithMe or '${quote(shareAddress())}' in readers)`,
+        fields: `nextPageToken,incompleteSearch,files(${fields})`,
+        pageSize: "1000",
+        ...(next ? { pageToken: next } : {}),
+      },
+      FolderPage
+    )
+    if (page.incompleteSearch)
+      return yield* new DriveApiError({ operation: "files.list" })
+    for (const folder of page.files) {
+      if (
+        folder.mimeType === FOLDER_MIME &&
+        !folder.trashed &&
+        matchesOwner(folder, email) &&
+        (folder.sharedWithMeTime || !folder.parents?.length)
+      )
+        folders.push({ id: folder.id, name: folder.name })
+    }
+    next = page.nextPageToken ?? ""
+  } while (next)
+  return folders
+})
+const matchesOwner = (folder: typeof Folder.Type, email: string) =>
+  folder.capabilities?.canListChildren === true &&
+  folder.owners?.length === 1 &&
+  folder.owners[0].emailAddress?.toLowerCase() === email.toLowerCase()
 
-// A new, empty folder created by MediaBinder: drive.file can share it, and
-// everything the user later adds to it inherits the share.
-export const createFolder = Effect.fn("DriveAccess.createFolder")(function* (
-  userToken: string,
-  name: string
+// Sync already holds the user's Drive lock and looks up the verified email
+// on that connection, avoiding a second pool checkout during concurrent scans.
+export const verifyRoot = Effect.fnUntraced(function* (
+  token: string,
+  id: string,
+  email: string
 ) {
-  const payload = yield* driveCall(
-    userToken,
-    "POST",
-    "files",
-    { fields: "id,name", supportsAllDrives: "true" },
-    { name, mimeType: FOLDER_MIME }
+  const folder = yield* getFolder(token, id)
+  if (!matchesOwner(folder, email)) return yield* unavailable()
+  if (
+    !folder.sharedWithMeTime &&
+    (folder.parents?.length ||
+      !(yield* findRoots(token, email)).some((root) => root.id === id))
   )
-  return yield* decodeResponse("files.create", CreatedFolder, payload)
+    return yield* unavailable()
+  return { id: folder.id, name: folder.name }
 })
 
-const Permission = Schema.Struct({ id: Schema.String })
+const verifiedEmail = Effect.fnUntraced(function* (userId: string) {
+  const database = yield* Database
+  const [user] = yield* database.queryRows<{ email: string } & RowDataPacket>(
+    "driveAccess.owner",
+    "SELECT email FROM user WHERE id=? AND emailVerified=TRUE",
+    [userId]
+  )
+  if (!user?.email)
+    return yield* new ValidationError({
+      message: "Sign in with a verified Google account.",
+    })
+  return user.email
+})
 
-// Adds the service account as a viewer. Drive returns the existing permission
-// when the account already has access, so repeating this is harmless.
-export const shareFolderWithApp = Effect.fn("DriveAccess.shareFolderWithApp")(
-  function* (userToken: string, folderId: string) {
-    const email = shareAddress()
-    if (!email)
-      return yield* new DriveApiError({ operation: "permissions.create" })
-    const payload = yield* driveCall(
-      userToken,
-      "POST",
-      `files/${folderId}/permissions`,
-      {
-        sendNotificationEmail: "false",
-        supportsAllDrives: "true",
-        fields: "id",
-      },
-      {
-        type: shareGroup() ? "group" : "user",
-        role: "reader",
-        emailAddress: email,
-      }
-    )
-    return (yield* decodeResponse("permissions.create", Permission, payload)).id
-  }
-)
+export const ownedFolder = Effect.fn("DriveAccess.ownedFolder")(function* (
+  userId: string,
+  folderId: string
+) {
+  const email = yield* verifiedEmail(userId)
+  const token = yield* serviceAccountToken()
+  return yield* verifyRoot(token, folderId, email)
+})
 
-export const removeAppShare = Effect.fn("DriveAccess.removeAppShare")(
-  function* (userToken: string, folderId: string, permissionId: string) {
-    yield* driveCall(
-      userToken,
-      "DELETE",
-      `files/${folderId}/permissions/${encodeURIComponent(permissionId)}`,
-      { supportsAllDrives: "true" }
-    )
-  }
-)
-
-// Sharing can take a moment to reach the service account. Seeing a folder is
-// not enough: inside a limited-access folder, Drive shows the folder to anyone
-// with access to its parent but lists its contents as empty. Only "can't see
-// it yet" answers are tried again, `delay` apart, up to `attempts` in all.
-export const waitForAppAccess = Effect.fn("DriveAccess.waitForAppAccess")(
-  function* (folderId: string, attempts = 5, delay = 800) {
-    return yield* Effect.gen(function* () {
-      const folder = yield* getFolder(yield* serviceAccountToken(), folderId)
-      if (folder.capabilities?.canListChildren !== true)
-        return yield* new DriveAccessError({
-          code: "not-allowed",
-          message: "MediaBinder can't open this folder's contents.",
-        })
-      return folder
-    }).pipe(
-      Effect.retry({
-        schedule: Schedule.spaced(Duration.millis(delay)),
-        times: attempts - 1,
-        while: (error) =>
-          error._tag === "DriveAccessError" &&
-          (error.code === "not-found" || error.code === "not-allowed"),
-      })
-    )
+export const discoverFolders = Effect.fn("DriveAccess.discoverFolders")(
+  function* (userId: string) {
+    const email = yield* verifiedEmail(userId)
+    const token = yield* serviceAccountToken()
+    const folders = yield* findRoots(token, email)
+    return folders.sort((a, b) => a.name.localeCompare(b.name))
   }
 )

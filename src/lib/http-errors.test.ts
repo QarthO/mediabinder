@@ -5,7 +5,6 @@ import {
   DatabaseError,
   DriveAccessError,
   DriveApiError,
-  DriveReconnectError,
   LockBusyError,
   NotFoundError,
   UnknownActionError,
@@ -40,11 +39,11 @@ describe("error responses", () => {
 
   test("only the listed user-facing messages pass through", async () => {
     const response = errorResponse(
-      new Error("Reconnect Google Drive in settings."),
+      new Error("Google Drive could not verify this folder."),
       fallback
     )
     expect(await response.json()).toEqual({
-      error: "Reconnect Google Drive in settings.",
+      error: "Google Drive could not verify this folder.",
     })
   })
 
@@ -65,23 +64,14 @@ describe("error responses", () => {
     )
   })
 
-  test("Drive refusals and reconnects keep their user-facing text", async () => {
-    for (const [error, message] of [
-      [
-        new DriveAccessError({
-          code: "scope",
-          message:
-            "Reconnect Google so MediaBinder can share the folders you choose.",
-        }),
-        "Reconnect Google so MediaBinder can share the folders you choose.",
-      ],
-      [new DriveReconnectError(), "Reconnect Google Drive in settings."],
-    ] as const) {
-      expect(await errorResponse(error, fallback).json()).toEqual({
-        error: message,
-      })
-    }
-    // Not on the public list before, so still the fallback.
+  test("Drive refusals only expose safe messages", async () => {
+    const shown = new DriveAccessError({
+      code: "not-allowed",
+      message: "Google Drive could not verify this folder.",
+    })
+    expect(await errorResponse(shown, fallback).json()).toEqual({
+      error: shown.message,
+    })
     const hidden = new DriveAccessError({
       code: "not-allowed",
       message: "MediaBinder can't open this folder's contents.",

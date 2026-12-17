@@ -153,9 +153,8 @@ type WatchChannel = {
 } & RowDataPacket
 
 /**
- * Brings the user's Google watch channels in line with their linked folders:
- * one per Drive scope, replaced once less than a day is left, dropped when
- * no folder needs it.
+ * Maintain a change watch on the sync identity for each linked library.
+ * Renew it a day before expiration and remove unused or legacy channels.
  */
 export const maintainWatches = Effect.fn("DriveWebhook.maintainWatches")(
   function* (userId: string) {
@@ -170,17 +169,11 @@ export const maintainWatches = Effect.fn("DriveWebhook.maintainWatches")(
       [userId]
     )
     if (!callback) return
-    const token = yield* Drive.readToken(userId)
+    const token = yield* Drive.readToken()
     const scopes = new Set<string>()
     if (sources.length) scopes.add("")
-    for (const source of sources) {
-      const folder = yield* Drive.json<{ driveId?: string }>(
-        token,
-        `files/${source.folder_id}`,
-        { fields: "driveId", supportsAllDrives: "true" }
-      )
-      if (folder.driveId) scopes.add(folder.driveId)
-    }
+    // Only individually owned My Drive folders are supported. Never
+    // subscribe to a shared drive from a legacy source ID.
     const channels = yield* database.queryRows<WatchChannel>(
       "driveWebhook.channels",
       "SELECT id,scope,resource_id,callback_url,expires_at FROM drive_watch WHERE user_id=?",
@@ -476,9 +469,7 @@ export const pass = Effect.gen(function* () {
           )
         )
         if (revoked)
-          yield* Effect.logInfo(
-            `Revoked ${revoked} old full-Drive Google grant(s).`
-          )
+          yield* Effect.logInfo(`Revoked ${revoked} old Google Drive grant(s).`)
         const renewing = yield* dueWatchRenewals()
         const syncing = yield* dueSyncJobs()
         if (renewing.length || syncing.length)

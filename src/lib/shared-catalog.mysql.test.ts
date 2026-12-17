@@ -7,11 +7,11 @@ import {
   count,
   insertFolder,
   library,
+  insertUser,
   newUser,
   rejectedStatus,
   rows,
-  stubAccessToken,
-  stubGoogle,
+  stubLinkedDrive,
   syncDrive,
 } from "@/test/fixtures"
 import { Effect } from "effect"
@@ -38,27 +38,25 @@ const file = (
 // sets and posts are common, while access follows each user's own copies.
 describeMysql("shared catalog", () => {
   useTestDatabase()
-  const google = stubGoogle()
-  // The access token is the user's id, so the fake Drive can tell who asks.
-  stubAccessToken((userId) => userId ?? "")
-
+  const google = stubLinkedDrive()
   // Two users with one folder each (the first with two), and a Drive that
   // lists whatever `drive[userId]` currently holds.
   async function scenario() {
-    const a = newUser(),
-      b = newUser(),
+    const a = await insertUser(),
+      b = await insertUser(),
       outsider = newUser()
     const drive: Record<string, DriveFile[]> = { [a.id]: [], [b.id]: [] }
     let failing = false
-    google((url, init) => {
+    const prefix = randomUUID()
+    google((url) => {
       expect(url.hostname).toBe("www.googleapis.com")
       if (failing) return new Response(null, { status: 503 })
-      const token = new Headers(init.headers)
-        .get("authorization")
-        ?.replace("Bearer ", "")
-      return Response.json({ files: drive[token ?? ""] ?? [] })
+      const parent = /'([^']+)' in parents/.exec(
+        url.searchParams.get("q") ?? ""
+      )?.[1]
+      const owner = parent === `${prefix}-folder-b` ? b : a
+      return Response.json({ files: drive[owner.id] })
     })
-    const prefix = randomUUID()
     await insertFolder(a.id, `${prefix}-folder-a`)
     await insertFolder(a.id, `${prefix}-folder-a2`)
     await insertFolder(b.id, `${prefix}-folder-b`)

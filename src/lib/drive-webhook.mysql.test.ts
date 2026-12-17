@@ -7,11 +7,11 @@ import {
   execute,
   insertFolder,
   insertMedia,
+  insertUser,
   newUser,
   routeHandler,
   rows,
-  stubAccessToken,
-  stubGoogle,
+  stubLinkedDrive,
 } from "@/test/fixtures"
 import { Effect } from "effect"
 import { concat, ftyp, moov, track } from "@/test/iso-bmff"
@@ -48,8 +48,7 @@ const notification = (
 // queue a sync, and a failing sync must never hide media.
 describeMysql("drive webhooks", () => {
   useTestDatabase()
-  const google = stubGoogle()
-  stubAccessToken(() => "test-access-token")
+  const google = stubLinkedDrive()
   afterEach(() => vi.unstubAllEnvs())
 
   // A fake Drive that accepts watch registrations (sending Google's early
@@ -86,7 +85,6 @@ describeMysql("drive webhooks", () => {
         state.stopped.push(JSON.parse(String(init.body)).id)
         return new Response(null, { status: 204 })
       }
-      if (url.pathname.endsWith("/files/root")) return Response.json({})
       if (url.pathname.endsWith("/files"))
         return state.failScan
           ? new Response(null, { status: 503 })
@@ -107,7 +105,7 @@ describeMysql("drive webhooks", () => {
   }
 
   async function watched() {
-    const user = newUser()
+    const user = await insertUser()
     const state = drive()
     await insertFolder(user.id, "root", "Root")
     await maintainWatches(user.id)

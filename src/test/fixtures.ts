@@ -1,7 +1,8 @@
-import { randomUUID } from "node:crypto"
+import { generateKeyPairSync, randomUUID } from "node:crypto"
 import type { RowDataPacket } from "mysql2/promise"
 import { afterAll, afterEach, beforeAll, beforeEach, vi } from "vite-plus/test"
 
+import { resetServiceAccountCache } from "@/lib/drive-access.server"
 import { auth } from "@/lib/auth.server"
 import { NotFoundError, ValidationError } from "@/effect/errors"
 import { Database } from "@/effect/database"
@@ -55,13 +56,16 @@ export async function insertUser(name = "Test user"): Promise<TestUser> {
 export const act = (user: { id: string }, action: string, input: unknown) =>
   runTracedAppEffect(Library.mutate(action, input, user.id, new Headers()))
 
+const rootOwners = new Map<string, string>()
+
 export async function insertFolder(
   userId: string,
   folderId: string,
   name = folderId
 ) {
+  rootOwners.set(folderId, userId)
   await execute(
-    "INSERT INTO drive_folder(user_id,folder_id,folder_name) VALUES (?,?,?)",
+    "INSERT INTO drive_folder(user_id,folder_id,folder_name,verified) VALUES (?,?,?,TRUE)",
     [userId, folderId, name]
   )
 }
@@ -160,6 +164,57 @@ export function stubGoogle() {
     handler = undefined
   })
   afterAll(() => spy?.mockRestore())
+  return (next: FetchHandler) => {
+    handler = next
+  }
+}
+
+/** A read-only service account and the direct shares created by insertFolder.
+ * The caller provides the actual Drive listings, media and watch responses.
+ */
+export function stubLinkedDrive() {
+  const google = stubGoogle()
+  let handler: FetchHandler | undefined
+  beforeAll(() => {
+    const { privateKey } = generateKeyPairSync("rsa", { modulusLength: 2048 })
+    process.env.GOOGLE_SERVICE_ACCOUNT_KEY = JSON.stringify({
+      type: "service_account",
+      client_email: "sync@example.iam.gserviceaccount.com",
+      private_key: privateKey
+        .export({ type: "pkcs8", format: "pem" })
+        .toString(),
+    })
+    resetServiceAccountCache()
+  })
+  afterAll(() => {
+    delete process.env.GOOGLE_SERVICE_ACCOUNT_KEY
+    resetServiceAccountCache()
+  })
+  beforeEach(() => {
+    rootOwners.clear()
+    handler = undefined
+    google((url, init) => {
+      if (url.hostname === "oauth2.googleapis.com")
+        return Response.json({
+          access_token: "service-token",
+          expires_in: 3600,
+        })
+      const match = /\/files\/([^/]+)$/.exec(url.pathname)
+      if (match && rootOwners.has(match[1])) {
+        const id = match[1]
+        return Response.json({
+          id,
+          sharedWithMeTime: "2026-09-01T00:00:00Z",
+          name: id,
+          mimeType: "application/vnd.google-apps.folder",
+          owners: [{ emailAddress: `${rootOwners.get(id)}@example.com` }],
+          capabilities: { canListChildren: true },
+        })
+      }
+      if (!handler) throw new Error("Unexpected Drive request")
+      return handler(url, init)
+    })
+  })
   return (next: FetchHandler) => {
     handler = next
   }

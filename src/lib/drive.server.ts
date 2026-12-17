@@ -9,13 +9,14 @@ import {
   ValidationError,
   type DatabaseError,
   type DriveApiError,
-  type DriveReconnectError,
 } from "@/effect/errors"
 import type { AppServices } from "@/effect/runtime.server"
 import { isExpectedAppError } from "@/observability/error-policy"
 import * as Telemetry from "@/telemetry"
 import { resolve, transaction, withUserLock } from "./catalog.server"
-import { sharedFolderMode } from "./drive-access.server"
+import { getFolder, verifyRoot } from "./drive-access.server"
+import { developmentBypassEnabled } from "./config"
+import { developmentUser } from "./development-bypass"
 import {
   claim,
   start as startSyncRun,
@@ -92,11 +93,8 @@ export type SyncFailure =
   | ValidationError
   | DriveAccessError
   | DriveApiError
-  | DriveReconnectError
 
 export type SyncOptions = {
-  headers?: Headers
-  token?: string
   origin?: SyncRun["origin"]
   // Runs once the Drive lock is held and the progress row exists.
   onStarted?: (run: SyncRun) => Effect.Effect<void>
@@ -116,8 +114,7 @@ export const sync = Effect.fn("Drive.sync")(function* (
   yield* Effect.annotateCurrentSpan("mediabinder.user_id", userId)
   const startedAt = yield* Clock.currentTimeMillis
   return yield* Effect.gen(function* () {
-    const token =
-      options.token ?? (yield* Drive.readToken(userId, options.headers))
+    const token = yield* Drive.readToken()
     return yield* withUserLock(userId, (session) =>
       Effect.gen(function* () {
         const sources = yield* session.queryRows<RowDataPacket>(
@@ -126,7 +123,7 @@ export const sync = Effect.fn("Drive.sync")(function* (
         )
         if (!sources.length)
           return yield* new ValidationError({
-            message: "Choose a Google Drive folder in settings first.",
+            message: "Choose a shared folder in settings first.",
           })
         const run = yield* startSyncRun(
           session,
@@ -136,13 +133,21 @@ export const sync = Effect.fn("Drive.sync")(function* (
         if (options.onStarted) yield* options.onStarted(run.started)
         const folderIds = sources.map((source) => source.folder_id as string)
         return yield* Effect.gen(function* () {
-          const scan = yield* scanFolders(
-            session,
-            userId,
-            token,
-            folderIds,
-            run.report
+          const [user] = yield* session.queryRows<RowDataPacket>(
+            "SELECT email FROM user WHERE id=? AND emailVerified=TRUE",
+            [userId]
           )
+          const email: string | undefined = user?.email
+          const verified: string[] = []
+          for (const id of folderIds) {
+            const allowed = yield* checkRoot(token, userId, id, email).pipe(
+              Effect.catchTag("DriveAccessError", () => Effect.succeed(false))
+            )
+            if (allowed) verified.push(id)
+            else yield* suspendRoot(session, userId, id)
+          }
+          if (!email || !verified.length) return yield* unopenable()
+          const scan = yield* scanFolders(email, token, verified, run.report)
           const result = yield* reconcile(
             session,
             userId,
@@ -184,17 +189,14 @@ export const sync = Effect.fn("Drive.sync")(function* (
  * webhook sync) is not an error: the caller simply watches that run instead.
  */
 export const startSync = Effect.fn("Drive.startSync")(function* (
-  userId: string,
-  headers: Headers
+  userId: string
 ) {
   yield* Effect.annotateCurrentSpan("mediabinder.user_id", userId)
-  const token = yield* Drive.readToken(userId, headers)
   const started = yield* Deferred.make<SyncRun, SyncFailure>()
   // Detached: the sync outlives this request. It keeps the request's trace
   // through the context it inherits, and `ensuring` makes sure the caller is
   // never left waiting if the sync stops before it started.
   yield* sync(userId, {
-    token,
     origin: "manual",
     // Completed from the sync's own session: waiting for another pool
     // connection here could stall while every connection runs a sync.
@@ -260,8 +262,63 @@ const unopenable = () =>
   new DriveAccessError({
     code: "not-allowed",
     message:
-      "MediaBinder can't open a linked folder. Share it with MediaBinder's sync account in Google Drive, then sync again.",
+      "Google Drive couldn't verify folder ownership. Share the folder directly with the sync address, then sync again.",
   })
+
+// Only the configured development fixture may bypass ownership. Production
+// users, including the workspace owner, always need a verified email match.
+const checkRoot = Effect.fnUntraced(function* (
+  token: string,
+  userId: string,
+  id: string,
+  email: string | undefined
+) {
+  if (!email) return false
+  if (
+    developmentBypassEnabled() &&
+    userId === developmentUser.id &&
+    id === process.env.MEDIABINDER_DEV_FOLDER_ID?.trim()
+  ) {
+    const folder = yield* getFolder(token, id)
+    return folder.capabilities?.canListChildren === true
+  }
+  yield* verifyRoot(token, id, email)
+  return true
+})
+
+// A confirmed refusal closes access even if another root later fails to
+// scan. Keep the source and curation for recovery, but never resurrect
+// invitations that belonged to a previous owner.
+const suspendRoot = Effect.fnUntraced(function* (
+  session: LockedSession,
+  userId: string,
+  id: string
+) {
+  yield* transaction(
+    (tx) =>
+      Effect.gen(function* () {
+        yield* tx.execute(
+          "UPDATE drive_folder SET verified=FALSE WHERE user_id=? AND folder_id=?",
+          [userId, id]
+        )
+        yield* tx.execute(
+          "DELETE FROM folder_invites WHERE owner_id=? AND folder_id=?",
+          [userId, id]
+        )
+        yield* tx.execute(
+          "DELETE FROM media_source WHERE user_id=? AND folder_id=?",
+          [userId, id]
+        )
+        yield* tx.execute(
+          `UPDATE media m SET available=FALSE WHERE m.user_id=? AND m.available=TRUE AND NOT EXISTS(
+      SELECT 1 FROM media_source s JOIN drive_folder d ON d.user_id=s.user_id AND d.folder_id=s.folder_id
+      WHERE s.media_id=m.id AND s.user_id=m.user_id AND d.verified=TRUE)`,
+          [userId]
+        )
+      }),
+    session
+  )
+})
 
 // A file's outermost subfolder under one linked folder. Files directly in the
 // linked folder have none.
@@ -287,8 +344,7 @@ type Page = { files: DriveFile[]; nextPageToken?: string }
  * the run's progress and the sync metrics, not as spans.
  */
 const scanFolders = Effect.fn("Drive.scanFolders")(function* (
-  session: DatabaseSession,
-  userId: string,
+  email: string,
   token: string,
   folderIds: string[],
   report: (progress: Partial<SyncProgress>) => Effect.Effect<void>
@@ -302,23 +358,9 @@ const scanFolders = Effect.fn("Drive.scanFolders")(function* (
   const nodes = new Map<string, FolderNode[]>()
   const found = new Set<string>()
   let foldersScanned = 0
-  const shared = sharedFolderMode()
-  // In shared-folder mode the service account reads for every user, and a
-  // user's access was only checked on the linked folder. A limited-access
-  // subfolder (one that doesn't inherit the parent's sharing) may be readable
-  // by MediaBinder through a separate share while this user can't open it in
-  // Drive, so only its owner syncs it through the parent; anyone else links it
-  // directly.
-  let email: string | null | undefined
+  // A limited-access child may only be visible via a different share.
+  // Never scan it through the parent unless this owner also owns the child.
   const ownsFolder = Effect.fnUntraced(function* (id: string) {
-    if (email === undefined) {
-      const [user] = yield* session.queryRows<RowDataPacket>(
-        "SELECT email FROM user WHERE id=?",
-        [userId]
-      )
-      email = user?.email?.toLowerCase() ?? null
-    }
-    if (!email) return false
     const folder = yield* Drive.json<{ owners?: { emailAddress?: string }[] }>(
       token,
       `files/${id}`,
@@ -326,25 +368,11 @@ const scanFolders = Effect.fn("Drive.scanFolders")(function* (
     )
     return Boolean(
       folder.owners?.some(
-        (owner) => owner.emailAddress?.toLowerCase() === email
+        (owner) => owner.emailAddress?.toLowerCase() === email.toLowerCase()
       )
     )
   })
   for (const folderId of folderIds) {
-    // Drive lists an unshared folder as empty rather than failing, and shows a
-    // limited-access folder's metadata without its contents. In shared-folder
-    // mode, check that MediaBinder can list it first so the run fails
-    // (preserving the catalog) instead of hiding its media.
-    if (shared) {
-      const root = yield* Drive.json<{
-        capabilities?: { canListChildren?: boolean }
-      }>(token, `files/${folderId}`, {
-        fields: "id,capabilities(canListChildren)",
-        supportsAllDrives: "true",
-      }).pipe(Effect.mapError(unopenable))
-      if (root.capabilities?.canListChildren !== true)
-        return yield* unopenable()
-    }
     // Each pending folder carries the first-level subfolder it sits under.
     const pending: { id: string; top?: { id: string; name: string } }[] = [
         { id: folderId },
@@ -361,7 +389,7 @@ const scanFolders = Effect.fn("Drive.scanFolders")(function* (
       do {
         const page: Page = yield* Drive.json<Page>(token, "files", {
           q: `'${parent}' in parents and trashed = false and (mimeType contains 'image/' or mimeType contains 'video/' or mimeType = 'application/vnd.google-apps.folder')`,
-          fields: `nextPageToken,files(id,name,mimeType,createdTime,size,parents,sha256Checksum,imageMediaMetadata,videoMediaMetadata${shared ? ",inheritedPermissionsDisabled" : ""})`,
+          fields: `nextPageToken,files(id,name,mimeType,createdTime,size,parents,sha256Checksum,imageMediaMetadata,videoMediaMetadata,inheritedPermissionsDisabled)`,
           pageSize: "1000",
           supportsAllDrives: "true",
           includeItemsFromAllDrives: "true",
@@ -371,7 +399,6 @@ const scanFolders = Effect.fn("Drive.scanFolders")(function* (
         for (const file of page.files) {
           if (file.mimeType === "application/vnd.google-apps.folder") {
             if (
-              !shared ||
               !file.inheritedPermissionsDisabled ||
               (yield* ownsFolder(file.id))
             ) {
@@ -439,7 +466,7 @@ const reconcile = Effect.fn("Drive.reconcile")(function* (
         )
         if (
           current.length !== folderIds.length ||
-          current.some((row) => !sourceFiles.has(row.folder_id))
+          current.some((row) => !folderIds.includes(row.folder_id))
         )
           return yield* new ValidationError({
             message: "The source folder changed. Run sync again.",
@@ -538,8 +565,8 @@ const reconcile = Effect.fn("Drive.reconcile")(function* (
           )
         )
         yield* tx.execute(
-          "UPDATE drive_folder SET last_synced_at = NOW(3) WHERE user_id = ?",
-          [userId]
+          `UPDATE drive_folder SET verified=TRUE,last_synced_at = NOW(3) WHERE user_id = ? AND folder_id IN (${inList([...sourceFiles.keys()])})`,
+          [userId, ...sourceFiles.keys()]
         )
       }),
     session

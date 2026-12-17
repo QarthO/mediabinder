@@ -4,7 +4,6 @@ import type { RowDataPacket } from "mysql2/promise"
 import { z } from "zod"
 import { Database, QUERY_POOL_SIZE } from "@/effect/database"
 import type { DatabaseSession } from "@/effect/database"
-import * as Drive from "@/effect/drive-api.server"
 import {
   NotFoundError,
   UnknownActionError,
@@ -20,11 +19,6 @@ import {
   withUserLock,
 } from "./catalog.server"
 import * as DriveAccess from "./drive-access.server"
-import {
-  pickerConfig,
-  shareAddress,
-  sharedFolderMode,
-} from "./drive-access.server"
 import { list as listCopies } from "./copies.server"
 import { startSync } from "./drive.server"
 import { status as syncStatus } from "./sync-progress.server"
@@ -43,7 +37,6 @@ import {
   addMediaTags,
   removeMediaTag,
   tags,
-  linkFolder,
 } from "./validation"
 
 /**
@@ -103,7 +96,7 @@ export const load = Effect.fn("Library.load")(function* (
       ),
       query<DriveSource>(
         "library.sources",
-        "SELECT folder_id,folder_name,last_synced_at,share_permission_id IS NOT NULL AS shared_by_app FROM drive_folder WHERE user_id=? ORDER BY folder_name",
+        "SELECT folder_id,folder_name,last_synced_at,verified FROM drive_folder WHERE user_id=? ORDER BY folder_name",
         [user.id]
       ),
       query<{ set_id: string; catalog_id: string }>(
@@ -187,6 +180,7 @@ export const load = Effect.fn("Library.load")(function* (
       postCounts.set(post.set_id, (postCounts.get(post.set_id) ?? 0) + 1)
   return {
     user: {
+      id: user.id,
       name: user.name,
       email: user.email,
       role: user.role,
@@ -207,13 +201,7 @@ export const load = Effect.fn("Library.load")(function* (
     posts,
     workspace: {
       sources,
-      drive_access: sharedFolderMode()
-        ? {
-            mode: "shared-folder",
-            share_address: shareAddress(),
-            picker: Boolean(pickerConfig()),
-          }
-        : { mode: "full-drive", share_address: null, picker: false },
+      share_address: DriveAccess.shareAddress(),
       webhook: {
         configured: Boolean(driveWebhookUrl()),
         active: watches[0]?.count ?? 0,
@@ -229,145 +217,7 @@ export const load = Effect.fn("Library.load")(function* (
   } satisfies Library
 })
 
-// Source edits share the sync lock, so an in-flight scan cannot restore an unlinked folder.
-export type LinkResult =
-  | { ok: true; status: "linked"; folder_name: string; shared: boolean }
-  | {
-      ok: false
-      status: "needs-share"
-      folder_id: string
-      folder_name: string | null
-      share_address: string
-      reason: string
-    }
-
-// Shared-folder linking. The service account can read every folder any user
-// shared with it, so a user may only link a folder they can prove they reach:
-// either their drive.file token sees it (they chose it in Google's picker) or
-// Google lists them as its owner.
-const linkSharedFolder = Effect.fn("Library.linkSharedFolder")(function* (
-  userId: string,
-  input: unknown
-) {
-  yield* Effect.annotateCurrentSpan("mediabinder.user_id", userId)
-  const value = yield* parseInput(linkFolder, input)
-  const address = shareAddress()!
-  const database = yield* Database
-  const [user] = yield* database.queryRows<{ email: string } & RowDataPacket>(
-    "library.userEmail",
-    "SELECT email FROM user WHERE id=?",
-    [userId]
-  )
-  // A folder the user's own token can't see isn't one they picked.
-  const picked = yield* Drive.token(undefined, userId).pipe(
-    Effect.flatMap((token) => DriveAccess.getFolder(token, value.folderId)),
-    Effect.catchTag("DriveAccessError", () => Effect.succeed(null))
-  )
-  let permissionId: string | null = null
-  if (value.share) {
-    if (!picked)
-      return yield* new ValidationError({
-        message:
-          "Choose the folder with the Google Drive picker so MediaBinder can share it.",
-      })
-    const shared = yield* Drive.token(undefined, userId).pipe(
-      Effect.flatMap((token) =>
-        DriveAccess.shareFolderWithApp(token, value.folderId)
-      ),
-      Effect.map((id) => ({ refused: null, id })),
-      Effect.catchTag("DriveAccessError", (error) =>
-        error.code === "scope"
-          ? Effect.fail(error)
-          : Effect.succeed({ refused: error.message, id: null })
-      )
-    )
-    if (shared.refused !== null)
-      return {
-        ok: false,
-        status: "needs-share",
-        folder_id: value.folderId,
-        folder_name: picked.name,
-        share_address: address,
-        reason: shared.refused,
-      } satisfies LinkResult
-    permissionId = shared.id
-  }
-  const source = yield* DriveAccess.waitForAppAccess(
-    value.folderId,
-    value.share ? 6 : 2
-  ).pipe(
-    Effect.catchTag("DriveAccessError", (error) =>
-      error.code === "unavailable" ? Effect.fail(error) : Effect.succeed(null)
-    )
-  )
-  if (!source)
-    return {
-      ok: false,
-      status: "needs-share",
-      folder_id: value.folderId,
-      folder_name: picked?.name ?? null,
-      share_address: address,
-      reason: "MediaBinder can't see this folder yet.",
-    } satisfies LinkResult
-  const owner = source.owners?.some(
-    (owner) => owner.emailAddress?.toLowerCase() === user?.email.toLowerCase()
-  )
-  if (!picked && !owner)
-    return yield* new ValidationError({
-      message:
-        "Choose this folder with the Google Drive picker to confirm you have access to it.",
-    })
-  yield* editSources(userId, (session) =>
-    Effect.asVoid(
-      session.execute(
-        `INSERT INTO drive_folder(user_id,folder_id,folder_name,share_permission_id) VALUES (?,?,?,?)
-      ON DUPLICATE KEY UPDATE folder_name=VALUES(folder_name),share_permission_id=COALESCE(VALUES(share_permission_id),share_permission_id)`,
-        [userId, source.id, source.name, permissionId]
-      )
-    )
-  )
-  return {
-    ok: true,
-    status: "linked",
-    folder_name: source.name,
-    shared: Boolean(permissionId),
-  } satisfies LinkResult
-})
-
-// Remove MediaBinder's viewer access once no MediaBinder user links the folder.
-// Best effort: unlinking succeeds even if Google refuses (the user can remove
-// the share in Drive), and the service account then simply stops reading it.
-const removeShareIfUnused = Effect.fn("Library.removeShareIfUnused")(function* (
-  userId: string,
-  folderId: string,
-  permissionId: string
-) {
-  yield* Effect.annotateCurrentSpan("mediabinder.user_id", userId)
-  const database = yield* Database
-  const [others] = yield* database.queryRows<{ count: number } & RowDataPacket>(
-    "library.folderLinks",
-    "SELECT COUNT(*) AS count FROM drive_folder WHERE folder_id=?",
-    [folderId]
-  )
-  // Another MediaBinder user still syncs this folder; keep the share.
-  if (Number(others?.count) > 0) return false
-  return yield* Drive.token(undefined, userId).pipe(
-    Effect.flatMap((token) =>
-      DriveAccess.removeAppShare(token, folderId, permissionId)
-    ),
-    Effect.as(true),
-    Effect.catch((error) =>
-      Effect.logWarning("Could not remove MediaBinder's folder share").pipe(
-        Effect.annotateLogs({
-          "mediabinder.user_id": userId,
-          "error.type": error._tag,
-        }),
-        Effect.as(false)
-      )
-    )
-  )
-})
-
+// Source edits share the sync lock so a scan cannot restore an unlinked folder.
 const editSources = Effect.fn("Library.editSources")(function* <
   TError,
   TRequirements,
@@ -393,7 +243,7 @@ const editSources = Effect.fn("Library.editSources")(function* <
 
 const sourceActions = {
   sync: mutation("sync", {
-    run: (_, { userId, headers }) => startSync(userId, headers),
+    run: (_, { userId }) => startSync(userId),
   }),
   "sync-status": mutation("sync-status", {
     run: (_, { userId }) =>
@@ -412,106 +262,41 @@ const sourceActions = {
     run: ({ id: target }, { userId }) => listCopies(userId, target),
   }),
   folders: mutation("folders", {
-    run: (_, { headers }) => Drive.listFolders(headers),
-  }),
-  "picker-session": mutation("picker-session", {
-    run: (_, { userId }) =>
-      Effect.gen(function* () {
-        const picker = pickerConfig()
-        if (!sharedFolderMode() || !picker)
-          return yield* new ValidationError({
-            message: "The Google Drive picker isn't set up.",
-          })
-        // The user's own drive.file token: it can only reach files they pick.
-        return { ...picker, token: yield* Drive.token(undefined, userId) }
-      }),
-  }),
-  "create-folder": mutation("create-folder", {
-    input: z.object({ name: z.string().trim().min(1).max(100) }),
-    run: ({ name }, { userId }) =>
-      Effect.gen(function* () {
-        if (!sharedFolderMode())
-          return yield* new ValidationError({
-            message: "Create folders from Google Drive instead.",
-          })
-        const created = yield* Drive.token(undefined, userId).pipe(
-          Effect.flatMap((token) => DriveAccess.createFolder(token, name))
-        )
-        return yield* linkSharedFolder(userId, {
-          folderId: created.id,
-          share: true,
-        })
-      }),
+    run: (_, { userId }) => DriveAccess.discoverFolders(userId),
   }),
   source: mutation("source", {
-    run: (data, { userId, headers }) =>
+    input: folder,
+    run: ({ folderId }, { userId }) =>
       Effect.gen(function* () {
-        if (sharedFolderMode()) return yield* linkSharedFolder(userId, data)
-        const value = yield* parseInput(folder, data)
-        const token = yield* Drive.token(headers)
-        const source = yield* Drive.json<{
-          id: string
-          name: string
-          mimeType: string
-        }>(token, `files/${value.folderId}`, {
-          fields: "id,name,mimeType",
-          supportsAllDrives: "true",
-        })
-        if (source.mimeType !== "application/vnd.google-apps.folder")
-          return yield* new ValidationError({
-            message: "Choose a Google Drive folder.",
-          })
+        const source = yield* DriveAccess.ownedFolder(userId, folderId)
         yield* editSources(userId, (session) =>
-          Effect.asVoid(
-            session.execute(
-              "INSERT INTO drive_folder(user_id,folder_id,folder_name) VALUES (?,?,?) ON DUPLICATE KEY UPDATE folder_name=VALUES(folder_name)",
+          Effect.gen(function* () {
+            yield* session.execute(
+              "INSERT INTO drive_folder(user_id,folder_id,folder_name,verified) VALUES (?,?,?,TRUE) ON DUPLICATE KEY UPDATE folder_name=VALUES(folder_name),verified=TRUE",
               [userId, source.id, source.name]
             )
-          )
+          })
         )
         return { ok: true }
       }),
   }),
   "remove-source": mutation("remove-source", {
     input: folder,
-    run: (value, { userId }) =>
+    run: ({ folderId }, { userId }) =>
       Effect.gen(function* () {
-        const database = yield* Database
-        const [linked] = yield* database.queryRows<
-          { share_permission_id: string | null } & RowDataPacket
-        >(
-          "library.linkedFolder",
-          "SELECT share_permission_id FROM drive_folder WHERE user_id=? AND folder_id=?",
-          [userId, value.folderId]
-        )
         yield* editSources(userId, (session) =>
           Effect.gen(function* () {
             yield* session.execute(
               "DELETE FROM drive_folder WHERE user_id=? AND folder_id=?",
-              [userId, value.folderId]
+              [userId, folderId]
             )
             yield* session.execute(
-              "UPDATE media m SET available=EXISTS(SELECT 1 FROM media_source s WHERE s.media_id=m.id AND s.user_id=m.user_id) WHERE m.user_id=?",
+              "UPDATE media m SET available=FALSE WHERE m.user_id=? AND NOT EXISTS(SELECT 1 FROM media_source s JOIN drive_folder f USING(user_id,folder_id) WHERE s.media_id=m.id AND s.user_id=m.user_id AND f.verified)",
               [userId]
             )
           })
         )
-        if (!sharedFolderMode()) return { ok: true }
-        // Whether MediaBinder's service account lost access to the folder. Google
-        // only lets MediaBinder remove the share while it can write everything
-        // inside, so the user may need to remove it in Drive.
-        const access_removed = linked?.share_permission_id
-          ? yield* removeShareIfUnused(
-              userId,
-              value.folderId,
-              linked.share_permission_id
-            )
-          : false
-        return {
-          ok: true,
-          access_removed,
-          share_address: shareAddress(),
-        }
+        return { ok: true }
       }),
   }),
 }
