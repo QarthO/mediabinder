@@ -2,8 +2,7 @@
 #
 # The image serves on port 3100 and checks itself through /api/health. Kiln
 # routes rien.cloud to it, makes the MySQL database and fills in the DB_*
-# variables. Set the secrets in Hearth: BETTER_AUTH_SECRET and the Google
-# credentials.
+# variables. Set BETTER_AUTH_SECRET and the Google credentials in Hearth.
 format: kiln.file/v1
 build: { type: dockerfile, path: Dockerfile }
 environment:
@@ -13,6 +12,8 @@ environment:
   DB_USER: "{{ main.username }}"
   DB_PASS: "{{ main.password }}"
   MEDIABINDER_URL: https://rien.cloud
+  # Set RESEND_API_KEY and RESEND_FROM in the App environment for email.
+  # A literal or empty value here would override the secret saved by the CLI.
 routes:
   - { hostname: rien.cloud, targetPort: 3100, primary: true }
 databases:
