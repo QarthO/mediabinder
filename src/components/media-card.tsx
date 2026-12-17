@@ -77,9 +77,7 @@ export const MediaCard = memo(function MediaCard({
                 : "VIDEO"}
             </span>
           )}
-          {!media.available && (
-            <span className="unavailable">Unavailable in Drive</span>
-          )}
+          {!media.available && <span className="unavailable">Unavailable</span>}
           {media.post_count > 0 && (
             <span className="posted-indicator">
               <Link2 size={11} />
@@ -99,6 +97,7 @@ export const MediaCard = memo(function MediaCard({
             {media.copy_count > 1 && <CopyBadge count={media.copy_count} />}
             <span className="dot-separator">·</span>
             {bytes(media.size)}
+            {media.read_only && <span>· View only</span>}
           </span>
         </div>
       </button>
