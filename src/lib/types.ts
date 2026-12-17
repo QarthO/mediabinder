@@ -74,7 +74,6 @@ export interface Library {
   workspace: {
     sources: DriveSource[]
     share_address: string
-    invitations_enabled: boolean
     webhook: { configured: boolean; active: number; error: string | null }
     last_synced_at: string | null
   }

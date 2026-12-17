@@ -704,7 +704,7 @@ function WorkspaceContent({
             <Suspense
               fallback={<div className="empty-state">Loading settings…</div>}
             >
-              <DriveSettings workspace={data.workspace} />
+              <DriveSettings workspace={data.workspace} user={data.user} />
             </Suspense>
           ) : page === "sets" ? (
             <>

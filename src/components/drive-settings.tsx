@@ -1,12 +1,33 @@
 import { memo, useRef, useState } from "react"
 import { useQuery, useQueryClient, useMutation } from "@tanstack/react-query"
-import { useRouter } from "@tanstack/react-router"
-import { FolderOpen, Unlink, Copy, RefreshCw } from "lucide-react"
+import {
+  Link,
+  useLocation,
+  useHydrated,
+  useRouter,
+} from "@tanstack/react-router"
+import {
+  Bell,
+  CircleUserRound,
+  FolderOpen,
+  FolderPlus,
+  Folders,
+  Unlink,
+  Copy,
+  RefreshCw,
+  Users,
+  UserRoundPlus,
+} from "lucide-react"
 import { toast } from "sonner"
 import { action } from "@/lib/api"
 import { folderIdFromInput } from "@/lib/validation"
 import { dateValue } from "@/lib/utils"
 import { Button } from "./ui/button"
+import { Tooltip, TooltipContent, TooltipTrigger } from "./ui/tooltip"
+import { AccountAvatar } from "./account-avatar"
+import { BrowserAccounts } from "./account-menu"
+import { NotificationPreferences } from "./notifications"
+import "./drive-settings.css"
 import {
   Dialog,
   DialogContent,
@@ -20,63 +41,137 @@ import { Input } from "./ui/input"
 import { DriveSyncButton, useDriveSyncBusy } from "./drive-sync"
 import type { Library } from "@/lib/types"
 
+const sections = [
+  { id: "folders", label: "Folders", icon: Folders },
+  { id: "profile", label: "Profile", icon: CircleUserRound },
+  { id: "notifications", label: "Notifications", icon: Bell },
+] as const
+
 export function DriveSettings({
   workspace,
-}: {
-  workspace: Library["workspace"]
-}) {
-  const syncing = useDriveSyncBusy()
-  const sources = workspace.sources.filter((s) => !s.read_only)
-  const shared = workspace.sources.filter((s) => s.read_only)
+  user,
+}: Pick<Library, "workspace" | "user">) {
+  const hash = useLocation({ select: (location) => location.hash })
+  // The URL fragment is available only in the browser.
+  const active =
+    useHydrated() && (hash === "profile" || hash === "notifications")
+      ? hash
+      : "folders"
   return (
-    <div className="settings-content">
-      <section className="settings-card">
-        <div className="settings-body">
-          <div className="section-heading settings-top">
-            <h2>Folder access</h2>
-          </div>
-          <p>
-            Share a folder you own in My Drive with this address as a Viewer.
-            Use the same Google account here so we can verify ownership.
-          </p>
-          <FolderDiscovery workspace={workspace} syncing={syncing} />
-          <div className="settings-folders">
-            <div className="section-heading">
-              <h3>
-                Your folders <span>{sources.length}</span>
-              </h3>
-              <DriveSyncButton
-                variant="outline"
-                label="Sync all"
-                disabled={!sources.length}
-              />
-            </div>
-            {!sources.length && (
-              <p className="settings-hint">No folders linked yet.</p>
-            )}
-            <LinkedFolders
-              sources={sources}
-              syncing={syncing}
-              invitationsEnabled={workspace.invitations_enabled}
-            />
-          </div>
-          {shared.length > 0 && (
-            <div className="settings-folders">
-              <h3>Shared with you</h3>
-              {shared.map((source) => (
-                <div key={source.folder_id} className="current-folder">
-                  <FolderOpen size={20} />
-                  <div>
-                    <strong>{source.folder_name}</strong>
-                    <small>View only · Synced by the owner</small>
-                  </div>
-                </div>
-              ))}
-            </div>
-          )}
+    <div className="settings-shell">
+      <nav aria-label="Settings sections" className="settings-tabs">
+        {sections.map(({ id, label, icon: Icon }) => (
+          <Link
+            key={id}
+            from="/settings"
+            to="/settings"
+            search
+            hash={id}
+            hashScrollIntoView={false}
+            resetScroll={false}
+            activeOptions={{ includeHash: true }}
+            aria-current={active === id ? "page" : undefined}
+            data-current={active === id || undefined}
+          >
+            <Icon size={16} aria-hidden />
+            {label}
+          </Link>
+        ))}
+      </nav>
+      <div className="settings-sections">
+        {active === "folders" ? (
+          <FolderSettings workspace={workspace} />
+        ) : active === "profile" ? (
+          <ProfileSettings user={user} />
+        ) : (
+          <section className="settings-panel" id="notifications">
+            <header>
+              <h2>
+                <Bell />
+                Notifications
+              </h2>
+            </header>
+            <NotificationPreferences />
+          </section>
+        )}
+      </div>
+    </div>
+  )
+}
+
+function ProfileSettings({ user }: Pick<Library, "user">) {
+  return (
+    <>
+      <section
+        id="profile"
+        className="settings-panel settings-profile"
+        aria-label="Profile"
+      >
+        <AccountAvatar name={user.name} image={user.image} />
+        <div className="min-w-0">
+          <h2>{user.name}</h2>
+          <p>{user.email}</p>
         </div>
       </section>
-    </div>
+      <section className="settings-panel">
+        <header>
+          <h2>
+            <Users />
+            Accounts on this browser
+          </h2>
+        </header>
+        <div className="settings-account-list">
+          <p>
+            Switching accounts changes the active library in every MediaBinder
+            tab on this browser.
+          </p>
+          <BrowserAccounts />
+        </div>
+      </section>
+    </>
+  )
+}
+
+function FolderSettings({ workspace }: Pick<Library, "workspace">) {
+  const syncing = useDriveSyncBusy()
+  const owned = workspace.sources.some((source) => !source.read_only)
+  return (
+    <>
+      <section className="settings-panel" id="folders">
+        <header>
+          <h2>
+            <FolderPlus />
+            Link a folder
+          </h2>
+        </header>
+        <FolderDiscovery workspace={workspace} syncing={syncing} />
+      </section>
+      <section className="settings-panel settings-folders-panel">
+        <header>
+          <h2>
+            <Folders />
+            Library folders <span>{workspace.sources.length}</span>
+          </h2>
+          <DriveSyncButton
+            variant="outline"
+            size="sm"
+            label="Sync all"
+            disabled={!owned}
+          />
+        </header>
+        {workspace.sources.length ? (
+          <LinkedFolders sources={workspace.sources} syncing={syncing} />
+        ) : (
+          <div className="settings-empty">
+            <FolderOpen size={28} />
+            <h3>No folders linked yet</h3>
+            <p>
+              Folders you link and folders shared with you will appear here.
+            </p>
+          </div>
+        )}
+      </section>
+    </>
   )
 }
 
@@ -110,22 +205,28 @@ function FolderDiscovery({
     (f) => !workspace.sources.some((s) => s.folder_id === f.id && s.verified)
   )
   return (
-    <>
-      <div className="mt-4 mb-3 flex flex-wrap items-center gap-2">
-        <Button
-          variant="outline"
-          onClick={async () => {
-            try {
-              await navigator.clipboard.writeText(address)
-              toast.success("Address copied")
-            } catch {
-              toast.error("Could not copy the address.")
-            }
-          }}
-        >
-          <Copy />
-          {address}
-        </Button>
+    <div className="settings-discovery">
+      <div className="settings-link-row">
+        <p>
+          In Google Drive, share a folder you own with{" "}
+          <button
+            type="button"
+            className="settings-address"
+            aria-label={`Copy ${address}`}
+            onClick={async () => {
+              try {
+                await navigator.clipboard.writeText(address)
+                toast.success("Address copied")
+              } catch {
+                toast.error("Could not copy the address.")
+              }
+            }}
+          >
+            {address}
+            <Copy size={14} />
+          </button>{" "}
+          as a Viewer. Sign in here with the folder owner’s account.
+        </p>
         <Button
           disabled={folders.isFetching || busy}
           onClick={() => void folders.refetch()}
@@ -138,52 +239,52 @@ function FolderDiscovery({
         <p role="alert">{folders.error.message}</p>
       ) : (
         available && (
-          <div className="folder-options">
+          <div className="settings-discovered" aria-live="polite">
             {available.length === 0 ? (
               <p>
-                No new folders found. For a recent share, try the folder link
+                No new folders found. If you just shared a folder, try its link
                 below.
               </p>
             ) : (
               available.map((f) => (
-                <button
-                  key={f.id}
-                  disabled={busy}
-                  onClick={() => save.mutate(f.id)}
-                >
-                  <FolderOpen size={16} />
-                  <span>{f.name}</span> Link folder
-                </button>
+                <div className="settings-link-row" key={f.id}>
+                  <div className="settings-folder-name">
+                    <FolderOpen size={16} />
+                    {f.name}
+                  </div>
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    disabled={busy}
+                    onClick={() => save.mutate(f.id)}
+                  >
+                    Link folder
+                  </Button>
+                </div>
               ))
             )}
           </div>
         )
       )}
-      <details className="mt-4 text-sm text-muted-foreground">
-        <summary className="cursor-pointer">
-          Already shared a folder? Check its link
-        </summary>
-        <form
-          className="mt-3 flex flex-wrap items-center gap-2"
-          onSubmit={(event) => {
-            event.preventDefault()
-            save.mutate(folderIdFromInput(folder))
-          }}
-        >
-          <Input
-            aria-label="Shared folder link"
-            className="min-w-40 flex-1"
-            placeholder="Paste folder link or ID"
-            required
-            value={folder}
-            onChange={(e) => setFolder(e.target.value)}
-          />
-          <Button variant="outline" disabled={!folder.trim() || busy}>
-            Verify and link
-          </Button>
-        </form>
-      </details>
-    </>
+      <form
+        className="settings-link-row"
+        onSubmit={(event) => {
+          event.preventDefault()
+          save.mutate(folderIdFromInput(folder))
+        }}
+      >
+        <Input
+          aria-label="Shared folder link"
+          placeholder="Paste a shared folder link or ID"
+          required
+          value={folder}
+          onChange={(e) => setFolder(e.target.value)}
+        />
+        <Button variant="outline" disabled={!folder.trim() || busy}>
+          Verify and link
+        </Button>
+      </form>
+    </div>
   )
 }
 
@@ -193,11 +294,9 @@ type Source = Library["workspace"]["sources"][number]
 // list and not the rest of the settings.
 const LinkedFolders = memo(function LinkedFolders({
   sources,
-  invitationsEnabled,
   syncing,
 }: {
   sources: Source[]
-  invitationsEnabled: boolean
   syncing: boolean
 }) {
   const [target, setTarget] = useState<Source | null>(null)
@@ -209,39 +308,81 @@ const LinkedFolders = memo(function LinkedFolders({
   })
   return (
     <>
-      <div className="source-list">
-        {sources.map((source) => (
-          <div className="source-entry" key={source.folder_id}>
-            <div className="current-folder">
-              <FolderOpen size={20} />
-              <div>
-                <strong>{source.folder_name}</strong>
-                <small>
-                  {!source.verified
-                    ? "Waiting for ownership verification"
-                    : source.last_synced_at
-                      ? `Last synced ${dateValue(source.last_synced_at)}`
-                      : "Not synced yet"}
-                </small>
-              </div>
-              {!!source.verified && (
-                <FolderViewers source={source} enabled={invitationsEnabled} />
-              )}
-              <button
-                className="icon-button"
-                aria-label={`Unlink ${source.folder_name}`}
-                title="Unlink folder"
-                onClick={(event) => {
-                  opener.current = event.currentTarget
-                  setTarget(source)
-                }}
-                disabled={unlink.isPending || syncing}
-              >
-                <Unlink size={17} />
-              </button>
-            </div>
-          </div>
-        ))}
+      <div className="settings-folder-scroll">
+        <table className="settings-folder-table" aria-label="Library folders">
+          <thead>
+            <tr>
+              <th scope="col">Folder</th>
+              <th scope="col">Access</th>
+              <th scope="col">Last synced</th>
+              <th scope="col">
+                <span className="sr-only">Actions</span>
+              </th>
+            </tr>
+          </thead>
+          <tbody>
+            {sources.map((source) => (
+              <tr key={source.folder_id}>
+                <th scope="row">
+                  <div className="settings-folder-name">
+                    <FolderOpen size={18} />
+                    {source.read_only || source.verified ? (
+                      <Link
+                        to="/media"
+                        search={{ folders: [source.folder_id] }}
+                      >
+                        {source.folder_name}
+                      </Link>
+                    ) : (
+                      <span>{source.folder_name}</span>
+                    )}
+                  </div>
+                </th>
+                <td>
+                  {source.read_only
+                    ? "View only"
+                    : source.verified
+                      ? "Owner"
+                      : "Pending verification"}
+                </td>
+                <td>
+                  {source.last_synced_at ? (
+                    <>
+                      <span className="settings-sync-prefix">Synced </span>
+                      {dateValue(source.last_synced_at)}
+                    </>
+                  ) : (
+                    "Not synced yet"
+                  )}
+                </td>
+                <td>
+                  {!source.read_only && (
+                    <div className="settings-folder-actions">
+                      {!!source.verified && <FolderViewers source={source} />}
+                      <Tooltip>
+                        <TooltipTrigger asChild>
+                          <Button
+                            variant="ghost"
+                            size="icon"
+                            aria-label={`Unlink ${source.folder_name}`}
+                            onClick={(event) => {
+                              opener.current = event.currentTarget
+                              setTarget(source)
+                            }}
+                            disabled={unlink.isPending || syncing}
+                          >
+                            <Unlink />
+                          </Button>
+                        </TooltipTrigger>
+                        <TooltipContent>Unlink folder</TooltipContent>
+                      </Tooltip>
+                    </div>
+                  )}
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
       </div>
       <ConfirmDialog
         open={target !== null}
@@ -272,13 +413,7 @@ const LinkedFolders = memo(function LinkedFolders({
   )
 })
 
-function FolderViewers({
-  source,
-  enabled,
-}: {
-  source: Source
-  enabled: boolean
-}) {
+function FolderViewers({ source }: { source: Source }) {
   const client = useQueryClient()
   const [email, setEmail] = useState("")
   const update = useMutation({
@@ -286,13 +421,12 @@ function FolderViewers({
       action(remove ? "revoke-viewer" : "invite-viewer", {
         email,
         folderId: source.folder_id,
-        requestId: crypto.randomUUID(),
       }),
     onSuccess: async (_, operation) => {
       if (!operation.remove) setEmail("")
       await client.invalidateQueries({ queryKey: ["library"] })
       toast.success(
-        operation.remove ? "Viewer access removed" : "Invitation sent"
+        operation.remove ? "Viewer access removed" : "Viewer access granted"
       )
     },
     onError: (error) => toast.error(error.message),
@@ -304,7 +438,12 @@ function FolderViewers({
       }}
     >
       <DialogTrigger asChild>
-        <Button variant="outline" size="sm">
+        <Button
+          aria-label={`Share ${source.folder_name}`}
+          variant="outline"
+          size="sm"
+        >
+          <UserRoundPlus />
           Share{source.viewers?.length ? ` (${source.viewers.length})` : ""}
         </Button>
       </DialogTrigger>
@@ -315,7 +454,8 @@ function FolderViewers({
           </DialogTitle>
           <DialogDescription>
             Viewers can see and download media from this folder and its
-            subfolders. They can’t edit the library or invite others.
+            subfolders when they sign in with the Google account you add. They
+            can’t edit the library or invite others.
           </DialogDescription>
         </DialogHeader>
         <form
@@ -325,12 +465,6 @@ function FolderViewers({
             update.mutate({ email, remove: false })
           }}
         >
-          {!enabled && (
-            <p className="w-full text-sm text-muted-foreground">
-              Email invitations are unavailable until the administrator
-              configures Resend.
-            </p>
-          )}
           <Input
             className="min-w-40 flex-1"
             type="email"
@@ -340,11 +474,11 @@ function FolderViewers({
             aria-label="Google account email"
             value={email}
             onChange={(event) => setEmail(event.target.value)}
-            disabled={!enabled || update.isPending}
+            disabled={update.isPending}
             required
           />
-          <Button disabled={!enabled || !email.trim() || update.isPending}>
-            Send invite
+          <Button disabled={!email.trim() || update.isPending}>
+            Add viewer
           </Button>
         </form>
         <div className="max-h-60 overflow-y-auto">
@@ -358,6 +492,7 @@ function FolderViewers({
                 variant="ghost"
                 size="sm"
                 disabled={update.isPending}
+                aria-label={`Remove access for ${address}`}
                 onClick={() => update.mutate({ email: address, remove: true })}
               >
                 Remove

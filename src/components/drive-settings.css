@@ -1,0 +1,306 @@
+/* Settings fills the library viewport. Long folder lists scroll beneath
+   their column headings, while short screens scroll the whole page. */
+.main > .workspace-content:has(> .settings-shell) {
+  max-width: none;
+  padding: 0;
+}
+.settings-shell {
+  --settings-inset: clamp(14px, 2.1vw, 32px);
+  display: flex;
+  flex-direction: column;
+  min-height: calc(100dvh - 57px);
+  padding: 8px var(--settings-inset) var(--settings-inset);
+  gap: 20px;
+  container-type: inline-size;
+}
+.settings-tabs {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  border-bottom: 1px solid var(--border);
+}
+.settings-tabs a {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--muted-foreground);
+  padding: 0 12px;
+  height: 44px;
+  font-size: 0.8125rem;
+  font-weight: 500;
+}
+.settings-tabs a:is([data-current], :hover) {
+  color: var(--foreground);
+}
+.settings-tabs a[data-current]::after {
+  content: "";
+  position: absolute;
+  background: var(--primary);
+  height: 2px;
+  inset: auto 8px -1px;
+}
+.settings-sections {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  gap: 16px;
+}
+.settings-panel {
+  min-width: 0;
+  border: 1px solid var(--border);
+  background: color-mix(in srgb, var(--surface) 58%, transparent);
+}
+.settings-panel > header,
+.settings-link-row {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+}
+.settings-panel > header {
+  min-height: 50px;
+  border-bottom: 1px solid var(--border);
+  padding: 10px 16px;
+}
+.settings-panel > header h2 {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  letter-spacing: 0;
+  font-size: 0.875rem;
+  font-weight: 580;
+}
+.settings-panel > header h2 svg {
+  height: 17px;
+  width: 17px;
+  color: var(--primary);
+}
+.settings-panel > header h2 span {
+  color: var(--muted-foreground);
+  font-size: 0.75rem;
+  font-weight: 450;
+}
+.settings-discovery,
+.settings-account-list {
+  padding: 16px;
+}
+.settings-discovery {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 16px;
+}
+.settings-discovery p,
+.settings-profile p,
+.settings-account-list > p,
+.settings-empty p {
+  color: var(--muted-foreground);
+  font-size: 0.8125rem;
+  line-height: 1.6;
+}
+.settings-link-row > p {
+  flex: 1 1 25rem;
+  max-width: 77ch;
+}
+.settings-link-row > input {
+  flex: 1 1 13rem;
+}
+.settings-address {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--primary);
+  font-weight: 550;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+}
+.settings-address:hover {
+  text-decoration: underline;
+}
+.settings-discovered {
+  max-height: 12rem;
+  overflow-y: auto;
+  background: var(--background);
+  border: 1px solid var(--border);
+}
+.settings-discovered > * {
+  padding: 10px 12px;
+}
+.settings-discovered > * + * {
+  border-top: 1px solid var(--border);
+}
+.settings-folders-panel {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+}
+.settings-folder-scroll {
+  flex: 1;
+  overflow: auto;
+}
+.settings-folder-table {
+  width: 100%;
+  table-layout: fixed;
+  border-collapse: separate;
+  border-spacing: 0;
+  font-size: 0.8125rem;
+}
+.settings-folder-table :is(th, td) {
+  padding: 11px 16px;
+  border-bottom: 1px solid var(--border);
+  color: var(--muted-foreground);
+  text-align: left;
+  overflow-wrap: anywhere;
+  font-weight: 400;
+}
+.settings-folder-table thead th {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  background: var(--surface);
+  font-weight: 500;
+  font-size: 0.75rem;
+}
+.settings-folder-table thead th:nth-child(2),
+.settings-folder-table thead th:nth-child(3) {
+  width: 21%;
+}
+.settings-folder-table thead th:last-child {
+  width: 11rem;
+}
+.settings-folder-table tbody tr:hover {
+  background: var(--surface);
+}
+.settings-folder-name,
+.settings-folder-actions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.settings-folder-name {
+  color: var(--foreground);
+  font-weight: 500;
+  overflow-wrap: anywhere;
+}
+.settings-folder-name svg,
+.settings-folder-name a:hover {
+  color: var(--primary);
+}
+.settings-folder-actions {
+  justify-content: flex-end;
+  gap: 6px;
+}
+.settings-sync-prefix {
+  display: none;
+}
+.settings-empty {
+  display: grid;
+  flex: 1;
+  place-content: center;
+  justify-items: center;
+  gap: 6px;
+  padding: 32px 16px;
+  text-align: center;
+}
+.settings-empty svg {
+  margin-bottom: 6px;
+  color: var(--muted-foreground);
+}
+.settings-profile {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  padding: 20px;
+  overflow-wrap: anywhere;
+}
+.settings-profile .avatar {
+  width: 56px;
+  height: 56px;
+  font-size: 1rem;
+}
+.settings-profile p {
+  margin-top: 4px;
+  font-family: var(--font-mono);
+  font-size: 0.75rem;
+}
+.settings-account-list > p {
+  margin-bottom: 12px;
+}
+@media (min-width: 761px) and (min-height: 670px) {
+  .settings-shell {
+    height: calc(100dvh - 57px);
+    overflow-y: auto;
+  }
+  .settings-sections {
+    min-height: 0;
+  }
+  .settings-folders-panel {
+    min-height: 220px;
+  }
+  .settings-panel:not(.settings-folders-panel) {
+    flex-shrink: 0;
+  }
+}
+@container (max-width: 700px) {
+  .settings-folder-table thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+  .settings-folder-table,
+  .settings-folder-table tbody {
+    display: block;
+  }
+  .settings-folder-table tr {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+    padding: 12px 14px;
+    gap: 4px 10px;
+    border-bottom: 1px solid var(--border);
+  }
+  .settings-folder-table tbody :is(th, td) {
+    padding: 0;
+    border: none;
+  }
+  .settings-folder-table tbody td {
+    font-size: 0.75rem;
+  }
+  .settings-folder-table td:last-child {
+    grid-row: 1 / 4;
+    grid-column: 2;
+  }
+  .settings-sync-prefix {
+    display: inline;
+  }
+}
+@container (max-width: 440px) {
+  .settings-tabs {
+    justify-content: space-between;
+    gap: 0;
+  }
+  .settings-tabs a {
+    padding: 0 6px;
+  }
+  .settings-tabs svg {
+    display: none;
+  }
+  .settings-folder-table tr {
+    display: flex;
+    flex-wrap: wrap;
+  }
+  .settings-folder-table th,
+  .settings-folder-table td:last-child {
+    width: 100%;
+  }
+  .settings-folder-actions {
+    margin-top: 8px;
+    justify-content: flex-start;
+  }
+  .settings-link-row > input {
+    flex-basis: 100%;
+  }
+}
