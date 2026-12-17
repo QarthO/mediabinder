@@ -139,7 +139,10 @@ function TagEditor({
     [choices, term]
   )
   const create = term && !choices.includes(term) ? parseNameList(term) : []
-  const rows = matches.length + (create.length ? 1 : 0)
+  // Start with a "Create a tag" prompt. Once someone types, exact
+  // matches stay first and the create action follows the matches.
+  const rows = matches.length + (!term || create.length ? 1 : 0)
+  const tagAt = (index: number) => matches[term ? index : index - 1]
   const virtual = useVirtualizer({
     count: rows,
     getScrollElement: () => scroll.current,
@@ -170,6 +173,10 @@ function TagEditor({
   }
   function toggle(index: number) {
     if (change.isPending) return
+    if (!term && index === 0) {
+      input.current?.focus()
+      return
+    }
     const next = new Map(changes)
     if (index === matches.length && create.length) {
       for (const name of create) {
@@ -178,7 +185,7 @@ function TagEditor({
       }
       filter("")
     } else {
-      const name = matches[index]
+      const name = tagAt(index)
       if (!name) return
       const before = membership(name)
       if (next.has(name)) {
@@ -244,8 +251,9 @@ function TagEditor({
       >
         <div className="tag-track" style={{ height: virtual.getTotalSize() }}>
           {virtual.getVirtualItems().map(({ index, start }) => {
-            const isNew = index === matches.length
-            const name = isNew ? create.join(", ") : matches[index]
+            const tag = tagAt(index)
+            const isNew = tag === undefined
+            const name = tag ?? create.join(", ")
             const checked = isNew
               ? false
               : (changes.get(name) ?? membership(name))
@@ -281,7 +289,7 @@ function TagEditor({
                   />
                 </span>
                 <span className="tag-label">
-                  <strong>{isNew ? `Add ${name}` : name}</strong>
+                  <strong>{isNew ? `Create ${name || "a tag"}` : name}</strong>
                   <small>
                     {isNew
                       ? create.length > 1
