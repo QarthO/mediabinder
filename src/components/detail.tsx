@@ -19,6 +19,7 @@ import {
   ArrowUpRight,
   EyeOff,
   Download,
+  ExternalLink,
   Film,
   ImageIcon,
   PanelRight,
@@ -272,80 +273,105 @@ export function Detail({
         }}
       >
         <header className="detail-header">
-          <Icon size={18} aria-hidden />
-          <DialogHeader>
-            <DialogTitle>
-              {media && (
-                <>
-                  <span className="detail-parent" title={parentName}>
-                    {parentName}
-                  </span>
-                  <span className="detail-separator">/</span>
-                </>
-              )}
-              <span className="detail-name" title={item.display_name}>
-                {item.display_name}
-              </span>
-            </DialogTitle>
-            <DialogDescription className="sr-only">
-              {media
-                ? formatLabel(media.mime_type, media.video_codec)
-                : `${members.length} items`}
-            </DialogDescription>
-          </DialogHeader>
+          <div className="detail-heading">
+            <Icon size={18} aria-hidden />
+            <DialogHeader>
+              <DialogTitle>
+                {media && (
+                  <>
+                    <span className="detail-parent" title={parentName}>
+                      {parentName}
+                    </span>
+                    <span className="detail-separator">/</span>
+                  </>
+                )}
+                <span className="detail-name" title={item.display_name}>
+                  {item.display_name}
+                </span>
+              </DialogTitle>
+              <DialogDescription className="sr-only">
+                {media
+                  ? formatLabel(media.mime_type, media.video_codec)
+                  : `${members.length} items`}
+              </DialogDescription>
+            </DialogHeader>
+          </div>
           {index >= 0 && (
             <span className="detail-position" aria-live="polite">
               {index + 1} / {items.length}
             </span>
           )}
-          {media && (
-            <CensorControl
-              censored={censored}
-              strength={censorStep}
-              onToggle={onToggleCensor}
-              onCommit={onCommitCensorStep}
-              onPreview={(step) =>
-                dialogRef.current?.style.setProperty(
-                  "--censor-strength",
-                  String(censorBlurScale(step))
-                )
-              }
-            />
-          )}
-          {media?.available && allowed(media, "download") && (
-            <Tooltip>
-              <TooltipTrigger asChild>
-                <a
-                  className="icon-button"
-                  href={`/api/media/${encodeURIComponent(media.id)}`}
-                  download={media.raw_name}
-                  aria-label="Download original"
-                >
-                  <Download size={18} />
-                </a>
-              </TooltipTrigger>
-              <TooltipContent>Download original</TooltipContent>
-            </Tooltip>
-          )}
-          <Tooltip>
-            <TooltipTrigger asChild>
-              <button
-                type="button"
-                className="icon-button"
-                aria-label="Details"
-                aria-pressed={showDetails}
-                onClick={() => setShowDetails(!showDetails)}
-              >
-                <PanelRight size={18} />
-              </button>
-            </TooltipTrigger>
-            <TooltipContent>
-              {showDetails ? "Hide details" : "Show details"}
-            </TooltipContent>
-          </Tooltip>
-          <DialogClose className="icon-button" aria-label="Close">
-            <X size={20} />
-          </DialogClose>
+          <div className="detail-controls">
+            {media && (
+              <CensorControl
+                censored={censored}
+                strength={censorStep}
+                onToggle={onToggleCensor}
+                onCommit={onCommitCensorStep}
+                onPreview={(step) =>
+                  dialogRef.current?.style.setProperty(
+                    "--censor-strength",
+                    String(censorBlurScale(step))
+                  )
+                }
+              />
+            )}
+            <div className="detail-links">
+              {media?.available && !media.read_only && media.drive_id && (
+                <Tooltip>
+                  <TooltipTrigger asChild>
+                    <a
+                      className="icon-button"
+                      href={`https://drive.google.com/file/d/${encodeURIComponent(media.drive_id)}/view`}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      aria-label="Open in Drive"
+                    >
+                      <ExternalLink size={18} />
+                    </a>
+                  </TooltipTrigger>
+                  <TooltipContent>Open in Drive</TooltipContent>
+                </Tooltip>
+              )}
+              {media?.available && allowed(media, "download") && (
+                <Tooltip>
+                  <TooltipTrigger asChild>
+                    <a
+                      className="icon-button"
+                      href={`/api/media/${encodeURIComponent(media.id)}`}
+                      download={media.raw_name}
+                      aria-label="Download original"
+                    >
+                      <Download size={18} />
+                    </a>
+                  </TooltipTrigger>
+                  <TooltipContent>Download original</TooltipContent>
+                </Tooltip>
+              )}
+              <Tooltip>
+                <TooltipTrigger asChild>
+                  <button
+                    type="button"
+                    className="icon-button"
+                    aria-label="Details"
+                    aria-pressed={showDetails}
+                    onClick={() => setShowDetails(!showDetails)}
+                  >
+                    <PanelRight size={18} />
+                  </button>
+                </TooltipTrigger>
+                <TooltipContent>
+                  {showDetails ? "Hide details" : "Show details"}
+                </TooltipContent>
+              </Tooltip>
+            </div>
+            <DialogClose
+              className="icon-button detail-close"
+              aria-label="Close"
+            >
+              <X size={20} />
+            </DialogClose>
+          </div>
         </header>
         <div className="detail-body" data-expanded={!showDetails || undefined}>
           <div className="detail-stage">

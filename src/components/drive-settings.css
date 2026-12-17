@@ -8,7 +8,7 @@
   --settings-inset: clamp(14px, 2.1vw, 32px);
   display: flex;
   flex-direction: column;
-  min-height: calc(100dvh - 57px);
+  min-height: calc(100dvh - var(--app-header-height));
   padding: 8px var(--settings-inset) var(--settings-inset);
   gap: 20px;
   container-type: inline-size;
@@ -246,7 +246,7 @@
 }
 @media (min-width: 761px) and (min-height: 670px) {
   .settings-shell {
-    height: calc(100dvh - 57px);
+    height: calc(100dvh - var(--app-header-height));
     overflow-y: auto;
   }
   .settings-sections {

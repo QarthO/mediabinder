@@ -49,7 +49,10 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
                 content: String(loaderData.browserTraceSampleRatio),
               },
             ]),
-        { name: "viewport", content: "width=device-width, initial-scale=1" },
+        {
+          name: "viewport",
+          content: "width=device-width, initial-scale=1, viewport-fit=cover",
+        },
         { title: "MediaBinder" },
         { name: "robots", content: "noindex, nofollow" },
         { name: "theme-color", content: "#101114" },

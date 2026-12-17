@@ -80,8 +80,19 @@
     margin-left: 0;
     width: 100%;
   }
+  :root {
+    --mobile-top: calc(env(safe-area-inset-top, 0px) + 10px);
+    scroll-padding-top: var(--app-header-height);
+  }
+  .mobile-sidebar-drawer .sidebar {
+    padding-top: var(--mobile-top);
+  }
   .header {
-    padding: 0 12px;
+    position: sticky;
+    top: 0;
+    z-index: 15;
+    background: var(--background);
+    padding: var(--mobile-top) 12px 0;
   }
   .header .header-sync {
     width: 36px;

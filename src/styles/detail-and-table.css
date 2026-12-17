@@ -121,12 +121,31 @@
   overflow: hidden;
 }
 .detail-header {
-  display: flex;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
   align-items: center;
   gap: 6px;
-  padding: 10px 14px 10px 20px;
+  padding: 10px 16px;
   border-bottom: 1px solid var(--border);
   color: var(--muted-foreground);
+}
+.detail-heading,
+.detail-controls,
+.detail-links {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  gap: 6px;
+}
+.detail-controls {
+  grid-column: 3;
+  justify-self: end;
+}
+.detail-header:not(:has(.detail-position)) {
+  grid-template-columns: minmax(0, 1fr) auto;
+}
+.detail-header:not(:has(.detail-position)) .detail-controls {
+  grid-column: 2;
 }
 .detail-header .dialog-header {
   flex: 1;
@@ -161,7 +180,7 @@
   white-space: nowrap;
 }
 .detail-position {
-  margin-right: 8px;
+  justify-self: center;
   font-size: 0.8125rem;
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
@@ -379,10 +398,10 @@
     border: 0;
   }
   .detail-header {
-    padding: 8px;
+    padding: calc(8px + var(--mobile-top)) 8px 8px;
     gap: 2px;
   }
-  .detail-header > svg {
+  .detail-heading > svg {
     display: none;
   }
   .detail-body {
@@ -543,18 +562,37 @@
   background: var(--surface-raised);
   color: var(--foreground);
 }
-@media (max-width: 560px) {
+@media (max-width: 640px) {
   .detail-header:has(.detail-parent) {
-    flex-wrap: wrap;
-    row-gap: 5px;
+    row-gap: 4px;
   }
-  .detail-header:has(.detail-parent) .dialog-header {
-    flex-basis: 100%;
+  .detail-header:has(.detail-parent) .detail-heading {
+    grid-column: 1/-1;
+    grid-row: 1;
+    padding-right: 36px;
   }
-  .detail-header .detail-position {
-    margin: 0 auto 0 6px;
+  .detail-header:has(.detail-parent) .detail-controls {
+    display: contents;
+  }
+  .detail-header:has(.detail-parent) .detail-close {
+    grid-row: 1;
+    grid-column: -2/-1;
+    justify-self: end;
+  }
+  .detail-position {
+    grid-row: 2;
+    grid-column: 2;
+    font-size: 0.75rem;
   }
   .detail-header .censor-control {
-    margin-left: auto;
+    grid-row: 2;
+    grid-column: 1;
+    justify-self: start;
+  }
+  .detail-header:has(.detail-parent) .detail-links {
+    grid-row: 2;
+    grid-column: -2/-1;
+    justify-self: end;
+    gap: 0;
   }
 }

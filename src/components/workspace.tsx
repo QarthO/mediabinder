@@ -1,3 +1,4 @@
+import { settingsSections } from "./settings-sections"
 import { NotificationBell, NotificationsPage } from "./notifications"
 import { Bell } from "lucide-react"
 import { SetCard } from "./set-card"
@@ -55,7 +56,6 @@ import {
   Tag,
   FolderOpen,
   Search,
-  Settings,
   Plus,
   ChevronRight,
   PanelLeftClose,
@@ -231,11 +231,12 @@ function WorkspaceContent({
     else setCollapsed((value) => !value)
   }
   const changePage = useCallback(
-    (value: string) => {
+    (value: string, hash?: (typeof settingsSections)[number]["id"]) => {
       setMobileSidebar(false)
       window.scrollTo({ top: 0 })
       void navigate({
         to: value === "all" ? "/media" : (`/${value}` as "/media"),
+        hash,
         search: { folders: selectedFolders },
       })
       clearSearch()
@@ -965,7 +966,7 @@ function WorkspaceContent({
               <div className="command-search">
                 <Search size={18} />
                 <CommandInput
-                  placeholder="Search tags and sets or jump to…"
+                  placeholder="Search tags, sets, and pages…"
                   autoFocus
                 />
               </div>
@@ -983,10 +984,6 @@ function WorkspaceContent({
                     <Bell size={16} />
                     Notifications
                   </CommandItem>
-                  <CommandItem onSelect={() => changePage("settings")}>
-                    <Settings size={16} />
-                    Settings
-                  </CommandItem>
                   <CommandItem
                     onSelect={() => {
                       setCommand(false)
@@ -996,6 +993,23 @@ function WorkspaceContent({
                     <Plus size={16} />
                     Create a set
                   </CommandItem>
+                </CommandGroup>
+                <CommandGroup heading="Settings">
+                  {settingsSections.map(({ id, label, icon: Icon }) => (
+                    <CommandItem
+                      key={id}
+                      value={`settings-${id}`}
+                      keywords={[`Settings ${label}`, label]}
+                      onSelect={() => changePage("settings", id)}
+                    >
+                      <Icon size={16} />
+                      <span>
+                        <span className="muted">Settings / </span>
+                        {label}
+                      </span>
+                      <ChevronRight size={14} />
+                    </CommandItem>
+                  ))}
                 </CommandGroup>
                 <CommandGroup heading="Tags">
                   {allTags
