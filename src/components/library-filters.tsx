@@ -4,6 +4,8 @@ import {
   Copy,
   Inbox,
   Images,
+  ImageIcon,
+  Film,
   FolderOpen,
   LayoutGrid,
   List,
@@ -14,8 +16,17 @@ import { Select } from "./ui/select"
 import { SearchSelect } from "./ui/search-select"
 import { Button } from "./ui/button"
 import { CensorControl } from "./censor-control"
+import { Tooltip, TooltipContent, TooltipTrigger } from "./ui/tooltip"
+import "./media-filters.css"
+
+const mediaKinds = [
+  { value: "all", label: "All types", icon: Images },
+  { value: "images", label: "Images", icon: ImageIcon },
+  { value: "videos", label: "Videos", icon: Film },
+]
 
 export const LibraryFilters = memo(function LibraryFilters({
+  mobile,
   sortLabel = "Sort media",
   mediaType,
   setMediaType,
@@ -36,6 +47,7 @@ export const LibraryFilters = memo(function LibraryFilters({
   view,
   onView,
 }: {
+  mobile: boolean
   sortLabel?: string
   mediaType: string
   setMediaType: (value: string) => void
@@ -58,17 +70,38 @@ export const LibraryFilters = memo(function LibraryFilters({
 }) {
   return (
     <>
-      <Select
-        label="Filter by media type"
-        mobileIcon={Images}
-        value={mediaType}
-        onChange={setMediaType}
-        options={[
-          { value: "all", label: "All types" },
-          { value: "images", label: "Images" },
-          { value: "videos", label: "Videos" },
-        ]}
-      />
+      {mobile ? (
+        <Select
+          label="Filter by media type"
+          mobileIcon={
+            mediaKinds.find((kind) => kind.value === mediaType)?.icon ?? Images
+          }
+          value={mediaType}
+          onChange={setMediaType}
+          options={mediaKinds}
+        />
+      ) : (
+        <div
+          className="media-kind-switch"
+          role="group"
+          aria-label="Filter by media type"
+        >
+          {mediaKinds.map(({ value, label, icon: Icon }) => (
+            <Tooltip key={value}>
+              <TooltipTrigger asChild>
+                <button
+                  aria-label={label}
+                  aria-pressed={mediaType === value}
+                  onClick={() => setMediaType(value)}
+                >
+                  <Icon size={16} />
+                </button>
+              </TooltipTrigger>
+              <TooltipContent>{label}</TooltipContent>
+            </Tooltip>
+          ))}
+        </div>
+      )}
       <Select
         label="Filter by catalog status"
         mobileIcon={Inbox}
