@@ -20,7 +20,13 @@ import {
   transaction,
   withUserLock,
 } from "./catalog.server"
-import { invite, revoke, setEditor, viewerRoots } from "./folder-invites.server"
+import {
+  changeAccess,
+  folderAccess,
+  accessActivity,
+  setEditor,
+  viewerRoots,
+} from "./folder-invites.server"
 import * as Notifications from "./notifications.server"
 import * as DriveAccess from "./drive-access.server"
 import { list as listCopies } from "./copies.server"
@@ -312,7 +318,12 @@ const editSources = Effect.fn("Library.editSources")(function* <
 })
 
 const viewer = folder.extend({
+  ownerId: z.string().min(1).max(36).optional(),
   email: z.string().trim().toLowerCase().max(254).pipe(z.email()),
+})
+const permissions = viewer.extend({
+  canInvite: z.boolean(),
+  canRemove: z.boolean(),
 })
 const noticeId = z.number().int().positive().max(4294967295)
 const sourceActions = {
@@ -380,13 +391,23 @@ const sourceActions = {
     }),
     run: (value, { userId }) => Notifications.configure(userId, value),
   }),
+  "folder-access": mutation("folder-access", {
+    run: (_, { userId }) => folderAccess(userId),
+  }),
+  "access-activity": mutation("access-activity", {
+    run: (_, { userId }) => accessActivity(userId),
+  }),
+  "update-access": mutation("update-access", {
+    input: permissions,
+    run: (value, { userId }) => changeAccess(userId, "changed", value),
+  }),
   "invite-viewer": mutation("invite-viewer", {
-    input: viewer,
-    run: (value, { userId }) => invite(userId, value),
+    input: permissions.partial({ canInvite: true, canRemove: true }),
+    run: (value, { userId }) => changeAccess(userId, "invited", value),
   }),
   "revoke-viewer": mutation("revoke-viewer", {
     input: viewer,
-    run: (value, { userId }) => revoke(userId, value),
+    run: (value, { userId }) => changeAccess(userId, "removed", value),
   }),
   sync: mutation("sync", {
     run: (_, { userId }) => startSync(userId),

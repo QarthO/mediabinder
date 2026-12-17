@@ -1,3 +1,8 @@
+import type {
+  FolderPermissions,
+  FolderAccess,
+  AccessEvent,
+} from "./folder-access"
 import { Effect } from "effect"
 import type { RowDataPacket } from "mysql2/promise"
 import { Database, type DatabaseSession } from "@/effect/database"
@@ -12,18 +17,6 @@ export const viewerRoots = `SELECT f.user_id,f.folder_id,f.folder_name,f.last_sy
   JOIN folder_invites i ON i.email=CAST(LOWER(recipient.email) AS BINARY)
   JOIN drive_folder f ON f.user_id=i.owner_id AND f.folder_id=i.folder_id
   WHERE recipient.id=? AND recipient.emailVerified=TRUE AND f.verified=TRUE AND f.is_editor=FALSE`
-
-const lockOwner = Effect.fnUntraced(function* (
-  tx: DatabaseSession,
-  ownerId: string,
-  folderId: string
-) {
-  const [root] = yield* tx.queryRows(
-    "SELECT 1 FROM drive_folder WHERE user_id=? AND BINARY folder_id=? AND verified=TRUE AND is_editor=FALSE FOR UPDATE",
-    [ownerId, folderId]
-  )
-  if (!root) return yield* new NotFoundError({ resource: "Folder" })
-})
 
 // Called on link and sync inside the root transaction. A previous owner who
 // remains a Drive editor keeps the folder but loses the right to share it.
@@ -46,74 +39,207 @@ export const setEditor = Effect.fn("Invitations.setEditor")(function* (
   }
 })
 
-export const invite = Effect.fn("Invitations.invite")(function* (
-  ownerId: string,
-  { folderId, email }: { folderId: string; email: string }
+// Only the owner or a verified delegate can inspect the roster. Drive editor
+// status alone never conveys management rights over the owner's grants.
+const scope = `FROM drive_folder f
+  JOIN user owner ON owner.id=f.user_id AND owner.emailVerified=TRUE
+  JOIN user actor ON actor.id=? AND actor.emailVerified=TRUE
+  LEFT JOIN folder_invites mine ON mine.owner_id=f.user_id AND mine.folder_id=f.folder_id
+    AND mine.email=CAST(LOWER(actor.email) AS BINARY)`
+const authorized = `f.verified=TRUE AND f.is_editor=FALSE AND
+  (actor.id=f.user_id OR mine.can_invite OR mine.can_remove)`
+
+export const folderAccess = Effect.fn("Invitations.list")(function* (
+  actorId: string
 ) {
   const db = yield* Database
-  const [owner] = yield* db.queryRows<RowDataPacket & { email: string }>(
-    "invitations.owner",
-    "SELECT u.email FROM drive_folder f JOIN user u ON u.id=f.user_id WHERE f.user_id=? AND BINARY f.folder_id=? AND f.verified=TRUE AND f.is_editor=FALSE AND u.emailVerified=TRUE",
-    [ownerId, folderId]
+  const rows = yield* db.queryRows<
+    RowDataPacket &
+      Omit<FolderAccess, "members"> & {
+        email: string | null
+        invite: boolean
+        removal: boolean
+      }
+  >(
+    "invitations.list",
+    `SELECT f.user_id AS ownerId,f.folder_id AS folderId,f.folder_name AS folderName,
+      actor.id=f.user_id AS owner, mine.can_invite AS canInvite,mine.can_remove AS canRemove,
+      i.email,i.can_invite AS invite,i.can_remove AS removal ${scope}
+      LEFT JOIN folder_invites i ON i.owner_id=f.user_id AND i.folder_id=f.folder_id
+      WHERE ${authorized} ORDER BY f.folder_name,i.email`,
+    [actorId]
   )
-  if (!owner) return yield* new NotFoundError({ resource: "Folder" })
-  if (owner.email.toLowerCase() === email)
-    return yield* new ValidationError({
-      message: "You already own this folder.",
-    })
-  if ((yield* linkableFolder(ownerId, folderId)).editor)
-    return yield* new NotFoundError({ resource: "Folder" })
+  const roots = new Map<string, FolderAccess>()
+  for (const row of rows) {
+    const { folderId, folderName, ownerId } = row
+    const key = JSON.stringify([ownerId, folderId])
+    let entry = roots.get(key)
+    if (!entry) {
+      entry = {
+        folderId,
+        folderName,
+        ownerId,
+        owner: !!row.owner,
+        canInvite: !!(row.owner || row.canInvite),
+        canRemove: !!(row.owner || row.canRemove),
+        members: [],
+      }
+      roots.set(key, entry)
+    }
+    if (row.email)
+      entry.members.push({
+        email: row.email,
+        canInvite: !!row.invite,
+        canRemove: !!row.removal,
+      })
+  }
+  return [...roots.values()]
+})
 
-  return yield* db.transaction("invitations.create", (tx) =>
-    Effect.gen(function* () {
-      yield* lockOwner(tx, ownerId, folderId)
-      const [existing] = yield* tx.queryRows(
-        "SELECT 1 FROM folder_invites WHERE owner_id=? AND folder_id=? AND email=?",
-        [ownerId, folderId, email]
-      )
-      if (existing)
-        return yield* new ValidationError({
-          message: "This account already has access.",
-        })
-      yield* tx.execute(
-        "INSERT IGNORE INTO folder_invite_quota(owner_id) VALUES (?)",
-        [ownerId]
-      )
-      const quota = yield* tx.execute(
-        `UPDATE folder_invite_quota SET
+export const accessActivity = Effect.fn("Invitations.activity")(function* (
+  userId: string
+) {
+  const db = yield* Database
+  const rows = yield* db.queryRows<RowDataPacket & AccessEvent>(
+    "invitations.activity",
+    `SELECT e.id,f.folder_name AS folderName,e.actor,e.email,e.operation,e.can_invite AS canInvite,
+      e.can_remove AS canRemove,e.created_at AS createdAt
+    FROM folder_access_event e JOIN drive_folder f ON f.user_id=e.owner_id AND f.folder_id=e.folder_id
+    JOIN user u ON u.id=f.user_id
+    WHERE e.owner_id=? AND u.emailVerified=TRUE AND f.verified=TRUE AND f.is_editor=FALSE
+    ORDER BY e.id DESC LIMIT 100`,
+    [userId]
+  )
+  return rows.map((row) => ({
+    ...row,
+    canInvite: !!row.canInvite,
+    canRemove: !!row.canRemove,
+  }))
+})
+
+const chargeInvite = Effect.fnUntraced(function* (
+  tx: DatabaseSession,
+  ownerId: string
+) {
+  yield* tx.execute(
+    "INSERT IGNORE INTO folder_invite_quota(owner_id) VALUES (?)",
+    [ownerId]
+  )
+  const quota = yield* tx.execute(
+    `UPDATE folder_invite_quota SET
           sent=IF(since<=NOW(3)-INTERVAL 1 HOUR,1,sent+1),
           since=IF(since<=NOW(3)-INTERVAL 1 HOUR,NOW(3),since)
          WHERE owner_id=? AND (sent<30 OR since<=NOW(3)-INTERVAL 1 HOUR)`,
-        [ownerId]
-      )
-      if (!quota.affectedRows)
+    [ownerId]
+  )
+  if (!quota.affectedRows)
+    return yield* new ValidationError({
+      message: "Invitation limit reached. Try again later.",
+    })
+})
+
+type Target = { ownerId?: string; folderId: string; email: string }
+const denied = () => new NotFoundError({ resource: "Folder" })
+
+export const changeAccess = Effect.fn("Invitations.changeAccess")(function* (
+  actorId: string,
+  operation: AccessEvent["operation"],
+  {
+    ownerId = actorId,
+    folderId,
+    email,
+    canInvite = false,
+    canRemove = false,
+  }: Target & Partial<FolderPermissions>
+) {
+  const db = yield* Database
+  const check = `SELECT actor.email AS actorEmail,owner.email AS ownerEmail,
+    actor.id=f.user_id AS isOwner,mine.can_invite AS canInvite,mine.can_remove AS canRemove
+    ${scope} WHERE BINARY f.user_id=? AND BINARY f.folder_id=? AND ${authorized}`
+  const params = [actorId, ownerId, folderId]
+  type Access = RowDataPacket &
+    FolderPermissions & {
+      actorEmail: string
+      ownerEmail: string
+      isOwner: boolean
+    }
+  const allowed = (row: Access | undefined) =>
+    row &&
+    (row.isOwner ||
+      (operation === "removed"
+        ? row.canRemove
+        : operation === "invited" && row.canInvite && !canInvite && !canRemove))
+  // Reject outsiders before making a Drive request. Re-read the grant under
+  // the root lock so a revocation during that request takes precedence.
+  const [initial] = yield* db.queryRows<Access>(
+    "invitations.check",
+    check,
+    params
+  )
+  if (!allowed(initial)) return yield* denied()
+  if (
+    operation !== "removed" &&
+    (yield* linkableFolder(ownerId, folderId)).editor
+  )
+    return yield* denied()
+  return yield* db.transaction("invitations.change", (tx) =>
+    Effect.gen(function* () {
+      const [actor] = yield* tx.queryRows<Access>(check + " FOR UPDATE", params)
+      if (!actor || !allowed(actor)) return yield* denied()
+      if (actor.ownerEmail.toLowerCase() === email)
         return yield* new ValidationError({
-          message: "Invitation limit reached. Try again later.",
+          message: "This account already owns the folder.",
         })
-      yield* tx.execute(
-        "INSERT INTO folder_invites(owner_id,folder_id,email) VALUES (?,?,?)",
-        [ownerId, folderId, email]
+      const key = [ownerId, folderId, email]
+      const [existing] = yield* tx.queryRows<RowDataPacket & FolderPermissions>(
+        "SELECT can_invite AS canInvite,can_remove AS canRemove FROM folder_invites WHERE owner_id=? AND folder_id=? AND email=? FOR UPDATE",
+        key
       )
-      yield* publish(tx, { kind: "invited", ownerId, folderId, email })
+      if (operation === "invited") {
+        if (existing)
+          return yield* new ValidationError({
+            message: "This account already has access.",
+          })
+        yield* chargeInvite(tx, ownerId)
+        yield* tx.execute(
+          "INSERT INTO folder_invites(owner_id,folder_id,email,can_invite,can_remove) VALUES (?,?,?,?,?)",
+          [...key, canInvite, canRemove]
+        )
+        yield* publish(tx, { kind: "invited", ownerId, folderId, email })
+      } else if (operation === "changed") {
+        if (!existing) return yield* denied()
+        if (
+          !!existing.canInvite === canInvite &&
+          !!existing.canRemove === canRemove
+        )
+          return { ok: true }
+        yield* tx.execute(
+          "UPDATE folder_invites SET can_invite=?,can_remove=? WHERE owner_id=? AND folder_id=? AND email=?",
+          [canInvite, canRemove, ...key]
+        )
+      } else {
+        if (!existing) return { ok: true }
+        if (!actor.isOwner && (existing.canInvite || existing.canRemove))
+          return yield* denied()
+        yield* publish(tx, { kind: "removed", ownerId, folderId, email })
+        yield* tx.execute(
+          "DELETE FROM folder_invites WHERE owner_id=? AND folder_id=? AND email=?",
+          key
+        )
+      }
+      yield* tx.execute(
+        "INSERT INTO folder_access_event(owner_id,folder_id,actor,email,operation,can_invite,can_remove) VALUES (?,?,?,?,?,?,?)",
+        [
+          ownerId,
+          folderId,
+          actor.actorEmail,
+          email,
+          operation,
+          canInvite,
+          canRemove,
+        ]
+      )
       return { ok: true }
     })
   )
-})
-
-export const revoke = Effect.fn("Invitations.revoke")(function* (
-  ownerId: string,
-  { folderId, email }: { folderId: string; email: string }
-) {
-  const db = yield* Database
-  yield* db.transaction("invitations.revoke", (tx) =>
-    Effect.gen(function* () {
-      yield* lockOwner(tx, ownerId, folderId)
-      yield* publish(tx, { kind: "removed", ownerId, folderId, email })
-      yield* tx.execute(
-        "DELETE FROM folder_invites WHERE owner_id=? AND BINARY folder_id=? AND email=?",
-        [ownerId, folderId, email]
-      )
-    })
-  )
-  return { ok: true }
 })
