@@ -92,6 +92,7 @@ const setIds = z
 
 export const addMediaSets = z
   .object({
+    shared: z.boolean().optional(),
     addIds: setIds,
     removeIds: setIds,
     ids: addMediaTags.shape.ids,

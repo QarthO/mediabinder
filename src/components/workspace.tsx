@@ -17,6 +17,7 @@ import { FolderSelector } from "./folder-selector"
 import { tagStyle } from "@/lib/tag-colors"
 import {
   Outlet,
+  useHydrated,
   useNavigate,
   useRouterState,
   useSearch,
@@ -486,8 +487,8 @@ function WorkspaceContent({
           <Search size={15} />
           {!sidebarCollapsed && (
             <>
-              <span>Search tags and sets</span>
-              <kbd>⌘ K</kbd>
+              <span>Search…</span>
+              <SearchShortcut />
             </>
           )}
         </button>
@@ -1121,5 +1122,15 @@ function Empty({
       <p>{description}</p>
       {action}
     </div>
+  )
+}
+
+function SearchShortcut() {
+  const hydrated = useHydrated()
+  if (!hydrated) return null
+  return (
+    <kbd>
+      {/Mac|iPhone|iPad|iPod/.test(navigator.platform) ? "⌘ K" : "Ctrl K"}
+    </kbd>
   )
 }

@@ -6,8 +6,8 @@ import {
 import {
   requireTagEdit,
   sharedRootsFor,
-  sharedSets,
-  requireSetEdit,
+  sharedSetOptions,
+  sharedSetScope,
 } from "./shared-edits.server"
 import { mediaRights } from "./folder-access"
 import * as Profile from "./profile.server"
@@ -588,35 +588,62 @@ const editActions = {
     run: (value, { userId }) =>
       transaction((session) =>
         Effect.gen(function* () {
-          for (const target of value.ids)
-            yield* requireAccessible(session, userId, "media", target)
-          const visible = yield* session.queryRows<
-            { id: string; display_name: string } & RowDataPacket
-          >(
-            `SELECT s.id,s.display_name FROM media_set s WHERE s.user_id=? OR EXISTS(
+          let createOwner: string | undefined
+          let visible: {
+            id: string
+            name: string
+            add: boolean
+            remove: boolean
+          }[]
+          if (value.shared) {
+            const scope = yield* sharedSetScope(session, userId, value.ids)
+            createOwner = scope.createOwner
+            visible = scope.sets
+          } else {
+            for (const target of value.ids)
+              yield* requireAccessible(session, userId, "media", target)
+            const local = yield* session.queryRows<
+              { id: string; display_name: string } & RowDataPacket
+            >(
+              `SELECT s.id,s.display_name FROM media_set s WHERE s.user_id=? OR EXISTS(
           SELECT 1 FROM catalog_set_member sm JOIN media m ON m.catalog_id=sm.catalog_id
           WHERE sm.set_id=s.id AND m.user_id=? AND m.available=TRUE)`,
-            [userId, userId]
-          )
+              [userId, userId]
+            )
+
+            createOwner = userId
+            visible = local.map((set) => ({
+              id: set.id,
+              name: set.display_name,
+              add: true,
+              remove: true,
+            }))
+          }
           // Resolve the whole selection before editing. Removing the last
           // accessible member can itself change which sets the user sees.
           const add = new Set(value.addIds)
           const remove = new Set(value.removeIds)
-          const accessible = new Set(visible.map((set) => set.id))
+          const accessible = new Map(visible.map((set) => [set.id, set]))
           for (const setId of [...add, ...remove])
-            if (!accessible.has(setId))
+            if (!accessible.get(setId)?.[add.has(setId) ? "add" : "remove"])
               return yield* new NotFoundError({ resource: "Set" })
           for (const name of value.names) {
             const matches = visible.filter(
-              (set) => set.display_name.toLowerCase() === name.toLowerCase()
+              (set) => set.name.toLowerCase() === name.toLowerCase()
             )
             if (matches.length > 1)
               return yield* new ValidationError({
                 message: "Multiple sets match a name. Choose one individually.",
               })
             const setId = matches[0]?.id ?? randomUUID()
-            if (!matches.length)
-              yield* insertSet(session, userId, setId, name, [])
+            if (matches.length) {
+              if (!matches[0].add)
+                return yield* new NotFoundError({ resource: "Set" })
+            } else {
+              if (!createOwner)
+                return yield* new NotFoundError({ resource: "Set" })
+              yield* insertSet(session, createOwner, setId, name, [])
+            }
             add.add(setId)
           }
           for (const setId of remove) {
@@ -702,7 +729,22 @@ const editActions = {
   }),
   "shared-sets": mutation("shared-sets", {
     input: z.object({ id }),
-    run: ({ id }, { userId }) => sharedSets(userId, id),
+    run: ({ id }, { userId }) =>
+      sharedSetOptions(userId, [id]).pipe(
+        Effect.map(({ sets }) =>
+          sets.map(({ id, name, selected, add, remove }) => ({
+            id,
+            name,
+            member: !!selected,
+            add,
+            remove,
+          }))
+        )
+      ),
+  }),
+  "shared-set-options": mutation("shared-set-options", {
+    input: z.object({ ids: addMediaTags.shape.ids }),
+    run: ({ ids }, { userId }) => sharedSetOptions(userId, ids),
   }),
   "edit-shared-set": mutation("edit-shared-set", {
     input: z.union([
@@ -715,13 +757,10 @@ const editActions = {
           let setId: string
           if ("setId" in value) {
             setId = value.setId
-            yield* requireSetEdit(
-              session,
-              userId,
-              value.id,
-              setId,
-              value.remove
-            )
+            const { sets } = yield* sharedSetScope(session, userId, [value.id])
+            const set = sets.find((option) => option.id === setId)
+            if (!(value.remove ? set?.remove : set?.add))
+              return yield* new NotFoundError({ resource: "Item" })
           } else {
             const grants = yield* sharedRootsFor(session, userId, value.id)
             const grant = grants.find((g) => g.rights.includes("createSets"))

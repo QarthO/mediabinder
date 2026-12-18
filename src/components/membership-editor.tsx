@@ -17,6 +17,8 @@ type Choice = {
   count: number
   selected: number
   color?: string
+  add?: boolean
+  remove?: boolean
 }
 type Change = { choice: Choice; checked: boolean }
 type Edits = { add: string[]; remove: string[]; create: string[] }
@@ -106,11 +108,14 @@ export function MembershipEditor({
     setActive(0)
     scroll.current?.scrollTo({ top: 0 })
   }
+  const canAdd = (choice: Choice) => allowAdd && choice.add !== false
+  const canRemove = (choice: Choice) => allowRemove && choice.remove !== false
   const canToggle = (choice: Choice | undefined) =>
     !choice
       ? allowCreate
       : changes.has(keyOf(choice)) ||
-        (membership(choice) === true ? allowRemove : allowAdd)
+        (membership(choice) !== true && canAdd(choice)) ||
+        (choice.selected > 0 && canRemove(choice))
   function toggle(index: number) {
     const choice = choiceAt(index)
     if (change.isPending || !canToggle(choice)) return
@@ -133,12 +138,12 @@ export function MembershipEditor({
         }
         const entry = existing[0] ?? { name, count: 0, selected: 0 }
         if (membership(entry) === true) next.delete(keyOf(entry))
-        else if (entry.id === undefined || allowAdd)
+        else if (entry.id === undefined || canAdd(entry))
           next.set(keyOf(entry), { choice: entry, checked: true })
         else {
           toast.error(
-            "Cannot add an existing tag",
-            "Remove existing tags from the pasted list."
+            `Cannot add an existing ${kind}`,
+            `Remove existing ${kind}s from the pasted list.`
           )
           return
         }
@@ -149,8 +154,9 @@ export function MembershipEditor({
       const key = keyOf(choice)
       const before = membership(choice)
       const pending = next.get(key)
-      if (!pending) next.set(key, { choice, checked: before !== true })
-      else if (pending.checked && before === "mixed" && allowRemove)
+      if (!pending)
+        next.set(key, { choice, checked: before !== true && canAdd(choice) })
+      else if (pending.checked && before === "mixed" && canRemove(choice))
         next.set(key, { choice, checked: false })
       else next.delete(key)
     }
