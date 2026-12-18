@@ -29,6 +29,14 @@ export type SharedSet = {
   add: boolean
   remove: boolean
 }
+export type SharedSetOption = Omit<SharedSet, "member"> & {
+  selected: number
+  count: number
+}
+export type SharedSetOptions = {
+  sets: SharedSetOption[]
+  canCreate: boolean
+}
 export interface FolderPermissions {
   canManage: boolean
   canInvite: boolean

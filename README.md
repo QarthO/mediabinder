@@ -1,6 +1,6 @@
 # MediaBinder
 
-A private media library for Google Drive. TanStack Start, React Query, Table, and Virtual, shadcn/Radix, Better Auth, and MySQL. A compact blue workspace inspired by Kiln, with grid/list views, folder multi-select, search, colored inline and bulk tagging, sets, ⌘K, and ⌘B to toggle the sidebar.
+A private media library for Google Drive. TanStack Start, React Query, Table, and Virtual, shadcn/Radix, Better Auth, and MySQL. A compact blue workspace inspired by Kiln, with grid/list views, folder multi-select, search, colored inline and bulk tagging, sets, Ctrl+K to search, and Ctrl+B to toggle the sidebar. On Apple devices, use ⌘ instead of Ctrl.
 
 Original images and videos stay in Drive. MediaBinder stores display names, raw filenames, tags, dates, set membership, and social post links in its own database. Sets are flat, and a media item can belong to any number of sets. Posts accept any platform name, an HTTP(S) link, an optional post ID, and a date; both media and sets can have posts.
 
@@ -81,7 +81,7 @@ In a Google Cloud project:
 - Owners and admins start new invitations at **Viewer** (view and download). **Editor** adds every media, tag and set action. **Admin** also grants all access controls. Only owners can assign, change or remove admins. Admins can invite, edit and remove other members.
 - **Custom** starts with View. Expand a permission group to see individual controls or use **All** to toggle the group. View stays on for included folders. Without Download, images use rendered previews and direct original requests are denied. Video playback still streams the video to the browser. This cannot prevent capturing playback.
 - **Rename** changes the catalog display name. **Add tags**, **Remove tags** and **Create tags** control attaching existing tags, detaching tags and creating new tags on the item. Catalog edits are visible on identical copies.
-- **Create sets** creates an owner set with the selected item. **Add to sets** and **Remove from sets** change membership in owner sets represented in that folder. These actions are in the media details panel.
+- **Create sets** creates an owner set with the selected item. **Add to sets** and **Remove from sets** change membership in owner sets represented in that folder. Use the media details panel or select multiple items in the same shared folder. Bulk tag actions require the corresponding permission on every selected item.
 - **Invite users** and **Remove invites** allow someone to see the user list and invite view-only users or remove ordinary viewers, respectively. Granting Invite users also grants all media, tag and set actions. Turning off one of those actions clears Invite users and Manage permissions. Older grants keep their original permissions until edited. A Drive editor needs a MediaBinder grant for these controls. Independent Drive links retain their own rights.
 
 Unlinking removes all invitations for that root and retains its curation. Remove the sync address in Drive to stop sharing there. Sync rechecks Drive access. If an owner becomes an editor, the link remains and the former owner’s invitations are revoked. Losing edit access hides files unique to that folder and removes viewer grants. Temporary API failures leave the previous scan intact.

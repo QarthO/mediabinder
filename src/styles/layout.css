@@ -67,8 +67,15 @@
   background: var(--surface);
   text-align: left;
 }
+.search-trigger kbd {
+  white-space: nowrap;
+}
 .search-trigger span {
   flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 kbd {
   font: 0.75rem var(--font-mono);

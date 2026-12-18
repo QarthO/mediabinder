@@ -918,7 +918,12 @@ export function MediaSelectionActions({ table }: { table: MediaTable }) {
           .rows.map((row) => row.original)
         if (!mediaItems.length) return null
         const selected = mediaItems.map((media) => media.id)
-        const viewOnly = mediaItems.some((media) => media.read_only)
+        const tags = (["addTags", "createTags", "removeTags"] as const).some(
+          (right) => mediaItems.every((item) => allowed(item, right))
+        )
+        const sets = (["addSets", "createSets", "removeSets"] as const).some(
+          (right) => mediaItems.every((item) => allowed(item, right))
+        )
         return (
           <div
             className="media-selection-overlay"
@@ -926,22 +931,23 @@ export function MediaSelectionActions({ table }: { table: MediaTable }) {
             aria-label="Selected media actions"
           >
             <span aria-live="polite">{selected.length} selected</span>
-            {viewOnly ? (
-              <span className="muted">Edit shared items individually</span>
-            ) : (
-              <>
-                <TagPopover
-                  ids={selected}
-                  mediaItems={mediaItems}
-                  label="Add tags to selected media"
-                  bulk
-                />
-                <MediaSets
-                  mediaItems={mediaItems}
-                  sets={table.options.meta!.sets}
-                  bulk
-                />
-              </>
+            {!tags && !sets && (
+              <span className="muted">No shared edit permissions</span>
+            )}
+            {tags && (
+              <TagPopover
+                ids={selected}
+                mediaItems={mediaItems}
+                label="Add tags to selected media"
+                bulk
+              />
+            )}
+            {sets && (
+              <MediaSets
+                mediaItems={mediaItems}
+                sets={table.options.meta!.sets}
+                bulk
+              />
             )}
             <button
               className="icon-button"

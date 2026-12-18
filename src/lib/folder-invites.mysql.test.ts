@@ -363,6 +363,132 @@ describeMysql("folder invitations", () => {
       )
     ).toBe(404)
   })
+  test("editors can tag a selection and change owner sets without exposing private members", async () => {
+    const { owner, viewer, invite, media } = await setup()
+    const second = await insertMedia({
+      userId: owner.id,
+      folder: invite.folderId,
+    })
+    const outside = await insertMedia({ userId: owner.id })
+    const ids = [media, second]
+    await act(owner, "invite-viewer", { ...invite, rights: [...mediaRights] })
+    const { id } = (await act(owner, "set-membership", {
+      ids: [media, outside],
+      displayName: "Existing",
+    })) as { id: string }
+    const options = () => act(viewer, "shared-set-options", { ids })
+    expect(await options()).toMatchObject({
+      canCreate: true,
+      sets: [{ id, count: 1, selected: 1, add: true, remove: true }],
+    })
+    await act(viewer, "add-tags", { ids, tags: ["new"] })
+    await act(viewer, "add-sets", {
+      shared: true,
+      ids,
+      addIds: [id],
+      names: ["Batch"],
+    })
+    const updated = await library(owner)
+    expect(
+      updated.media
+        .filter((item) => item.tags.includes("new"))
+        .map((item) => item.id)
+        .sort()
+    ).toEqual([...ids].sort())
+    expect(
+      updated.sets.find((set) => set.display_name === "Batch")?.media_count
+    ).toBe(2)
+    expect(updated.sets.find((set) => set.id === id)?.media_count).toBe(3)
+    await act(viewer, "add-sets", {
+      shared: true,
+      ids,
+      removeIds: [id],
+      names: [],
+    })
+    expect(
+      (await library(owner)).sets.find((set) => set.id === id)?.media_count
+    ).toBe(1)
+    expect(await options()).toMatchObject({
+      sets: [{ name: "Batch", selected: 2 }],
+    })
+  })
+  test("shared bulk edits reject mixed grants, private sets and stale permissions as one transaction", async () => {
+    const { owner, viewer, invite, media } = await setup()
+    const second = await insertMedia({
+      userId: owner.id,
+      folder: invite.folderId,
+    })
+    await insertMedia({
+      userId: owner.id,
+      folder: invite.folderId,
+      catalogId: media,
+    })
+    const other = randomUUID()
+    await insertFolder(owner.id, other)
+    const outside = await insertMedia({ userId: owner.id, folder: other })
+    await act(owner, "invite-viewer", { ...invite, rights: [...mediaRights] })
+    await act(owner, "invite-viewer", {
+      ...invite,
+      folderId: other,
+      requestId: randomUUID(),
+      rights: [],
+    })
+    const { id } = (await act(owner, "set-membership", {
+      id: media,
+      displayName: "Shared",
+    })) as { id: string }
+    const hidden = (await act(owner, "set-membership", {
+      id: outside,
+      displayName: "Private",
+    })) as { id: string }
+    const edit = { shared: true, ids: [media, second], addIds: [id], names: [] }
+    const mixed = [media, outside]
+    expect(await act(viewer, "shared-set-options", { ids: mixed })).toEqual({
+      sets: [],
+      canCreate: false,
+    })
+    expect(
+      await rejectedStatus(
+        act(viewer, "add-tags", { ids: mixed, tags: ["blocked"] })
+      )
+    ).toBe(404)
+    expect(
+      await rejectedStatus(
+        act(viewer, "add-sets", { ...edit, ids: mixed, names: ["Blocked"] })
+      )
+    ).toBe(404)
+    expect(
+      await rejectedStatus(
+        act(viewer, "add-sets", { ...edit, addIds: [id, hidden.id] })
+      )
+    ).toBe(404)
+    await act(owner, "update-access", {
+      ...invite,
+      rights: ["removeSets"],
+      canInvite: false,
+      canRemove: false,
+    })
+    expect(await rejectedStatus(act(viewer, "add-sets", edit))).toBe(404)
+    expect(
+      await rejectedStatus(
+        act(viewer, "add-sets", { ...edit, addIds: [], names: ["Shared"] })
+      )
+    ).toBe(404)
+    expect(
+      await rejectedStatus(
+        act(viewer, "add-sets", { ...edit, addIds: [], names: ["New"] })
+      )
+    ).toBe(404)
+    await act(owner, "revoke-viewer", invite)
+    expect(
+      await rejectedStatus(
+        act(viewer, "add-sets", { ...edit, addIds: [], removeIds: [id] })
+      )
+    ).toBe(404)
+    const current = await library(owner)
+    expect(current.media.flatMap((item) => item.tags)).toEqual([])
+    expect(current.sets.map((set) => set.media_count)).toEqual([1, 1])
+  })
   test("roster and activity pages sort and filter within the caller's grants", async () => {
     const { owner, viewer, invite } = await setup()
     const other = await insertUser()
